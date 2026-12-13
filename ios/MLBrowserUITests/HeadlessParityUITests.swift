@@ -342,12 +342,6 @@ final class HeadlessParityUITests: UITestCase {
 		element.tap()
 	}
 
-	private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
-		let predicate = NSPredicate(format: "exists == true && hittable == true")
-		let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
-		return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
-	}
-
 	/// The scenario's `wait route <route>` command: within the step's timeout, that route is on top.
 	/// Polls until it is, or until the deadline; either way it returns without a verdict, and the
 	/// recorder that follows settles and names what it finds.
