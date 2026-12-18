@@ -1,5 +1,14 @@
 {
+  "originHash" : "203d12c708e7e97eb5f0607397f297712745d33bc509448a4977405a68c1b12f",
   "pins" : [
+    {
+      "identity" : "headlesskit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/aiarcheology-com/HeadlessKit.git",
+      "state" : {
+        "revision" : "187f4d94cd05250ae6db86dbc61a5c205b187c44"
+      }
+    },
     {
       "identity" : "swift-argument-parser",
       "kind" : "remoteSourceControl",
@@ -10,5 +19,5 @@
       }
     }
   ],
-  "version" : 2
+  "version" : 3
 }

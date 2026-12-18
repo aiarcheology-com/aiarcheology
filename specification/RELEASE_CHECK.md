@@ -11,6 +11,49 @@ its own paragraph.
 
 ---
 
+## Every release: HeadlessKit footprint
+
+A standing item, and the one scripted check in this file: it inspects the archive itself, which no
+earlier build or CI run has seen. Added with AIA-1006 (kit 0.2.0); it applies from the first
+release that carries HeadlessKit. Wiring it into `deliver.sh` and `ci_post_xcodebuild.sh` is
+deferred (AIA-1006's PR).
+
+- [ ] **Both HeadlessKit pins name the same stable release.** Before shipping, replace any
+      development revision or prerelease with a stable tag that includes the required automation
+      APIs. Use `exact:` in `Tools/Package.swift` and `exactVersion` in Xcode. Resolve all three
+      lockfiles and run [the pin checks](HEADLESS.md#where-ml-browser-pins-it).
+
+- [ ] **The archive carries nothing of HeadlessKit.** Since kit 0.2.0 the kit compiles to nothing
+      outside Debug; this proves it for the build that ships. To check before anything reaches
+      TestFlight, archive without uploading (`./scripts/deliver.sh deliver --export-only`, which
+      leaves `build/delivery/MLBrowser.xcarchive`); `deliver` itself re-archives the same ref. For an
+      Xcode Cloud build, download its archive; that build has already been uploaded, so there the
+      check gates App Store submission only.
+
+      The control is a development-backend Debug build: `./scripts/unittest.sh` leaves one at the
+      path below (or under `$DERIVED_DATA_PATH` if you set it). If `Tools` is in
+      `swift package edit` mode, `unedit` first, so the script is the pinned kit's.
+
+      ```sh
+      swift package --package-path Tools resolve   # checks out the pinned kit, with its script
+      Tools/.build/checkouts/HeadlessKit/scripts/check-footprint.sh build/delivery/MLBrowser.xcarchive \
+        --control ".deriveddata/Build/Products/Debug-iphonesimulator/ML Browser.app" \
+        --allow-no-dsym Sentry
+      ```
+
+      It must end with `PASS`: 0 kit symbols (read from the archive's dSYMs, since the app is
+      stripped), 0 kit module-name strings and 0 endpoint paths (the script counts the kit's own path, since kit 0.3.0) across every Mach-O, with every count
+      above 0 in the control. `--allow-no-dsym Sentry` is needed because Sentry ships as a prebuilt,
+      stripped binary whose dSYM the archive does not carry; its strings and imports are still
+      counted. Never allow the app or our own extensions: `STRIPPED, no dSYM` for them means the
+      archive lost a dSYM. The check also prints imported `NWListener` symbols without judging them:
+      the app imports 20 through swift-nio-transport-services (AsyncHTTPClient's transport), a
+      superset of what the kit would bring, so that count is expected and cannot show the kit.
+      Verified on an unsigned local archive of AIA-1006's branch. Record the build number and the
+      result here.
+
+---
+
 ## Cloud findings — gates for the first release that ships it
 
 Added 2026-08-26 with AIA-741. These are not 1.0.7 items; they gate whichever release first carries
