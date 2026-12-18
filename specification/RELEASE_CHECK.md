@@ -18,10 +18,10 @@ earlier build or CI run has seen. Added with AIA-1006 (kit 0.2.0); it applies fr
 release that carries HeadlessKit. Wiring it into `deliver.sh` and `ci_post_xcodebuild.sh` is
 deferred (AIA-1006's PR).
 
-- [ ] **The HeadlessKit pin is a release, not a pre-release.** `Tools/Package.swift`'s `exact:`
-      and the Xcode project's version name a plain tag such as `0.2.0`, never `0.2.0-rc.N`: an rc
-      tag sits on an unmerged kit PR ([HEADLESS.md](HEADLESS.md#where-ml-browser-pins-it)).
-      Since the 1.3.0 bump both pins name `1.3.0`, so this item passes until a bump names an rc again.
+- [ ] **Both HeadlessKit pins name the same stable release.** Before shipping, replace any
+      development revision or prerelease with a stable tag that includes the required automation
+      APIs. Use `exact:` in `Tools/Package.swift` and `exactVersion` in Xcode. Resolve all three
+      lockfiles and run [the pin checks](HEADLESS.md#where-ml-browser-pins-it).
 
 - [ ] **The archive carries nothing of HeadlessKit.** Since kit 0.2.0 the kit compiles to nothing
       outside Debug; this proves it for the build that ships. To check before anything reaches

@@ -32,7 +32,7 @@ final class HeadlessKitPackageTests: XCTestCase {
 	private struct Pin: Equatable {
 		let location: String
 		let revision: String
-		let version: String
+		let version: String?
 	}
 
 	private func text(_ relativePath: String) throws -> String {
@@ -45,10 +45,13 @@ final class HeadlessKitPackageTests: XCTestCase {
 		let pins = try XCTUnwrap(root["pins"] as? [[String: Any]], "\(relativePath) has no pins")
 		let pin = try XCTUnwrap(pins.first { $0["identity"] as? String == "headlesskit" }, "\(relativePath) does not pin headlesskit")
 		let state = try XCTUnwrap(pin["state"] as? [String: Any], "\(relativePath): headlesskit has no state")
+		XCTAssertNil(state["branch"], "\(relativePath) must not follow a moving branch")
+		let revision = try XCTUnwrap(state["revision"] as? String)
+		XCTAssertNotNil(revision.wholeMatch(of: try Regex("[0-9a-f]{40}")), relativePath)
 		return Pin(
 			location: try XCTUnwrap(pin["location"] as? String),
-			revision: try XCTUnwrap(state["revision"] as? String),
-			version: try XCTUnwrap(state["version"] as? String, "\(relativePath): headlesskit is not pinned to a version")
+			revision: revision,
+			version: state["version"] as? String
 		)
 	}
 
@@ -60,13 +63,18 @@ final class HeadlessKitPackageTests: XCTestCase {
 			XCTAssertEqual(pin, tool, "\(file) resolves another HeadlessKit than Tools/Package.resolved. Bump both pins, then resolve both.")
 		}
 
-		// The manifests ask for exactly the version that is resolved, so a resolve cannot drift.
+		// Development can pin an untagged commit. Both manifests must ask for the same
+		// immutable input as the lockfiles, including when we return to an exact release.
+		let expected = tool.version ?? tool.revision
+		let (label, kind, key) = tool.version == nil
+			? ("revision", "revision", "revision")
+			: ("exact", "exactVersion", "version")
 		let dependencies = try toolsManifestDependencies(on: Self.url)
 		XCTAssertEqual(dependencies.count, 1, "Tools/Package.swift must depend on \(Self.url) exactly once")
 		let dependency = dependencies.first ?? ""
-		let exact = try Regex(#"exact:\s*"([^"]+)""#)
-		let manifestVersions = dependency.matches(of: exact).map { String($0.output[1].substring ?? "") }
-		XCTAssertEqual(manifestVersions, [tool.version], "Tools/Package.swift must pin HeadlessKit with exact: \"\(tool.version)\"")
+		let requirement = try Regex(#"\#(label):\s*"([^"]+)""#)
+		let manifestPins = dependency.matches(of: requirement).map { String($0.output[1].substring ?? "") }
+		XCTAssertEqual(manifestPins, [expected], "Tools/Package.swift must match the resolved HeadlessKit pin")
 
 		// Since 0.2.0 the kit compiles only under `DEBUG || HeadlessHost` (AIA-1006). Without the trait
 		// a `-c release` ProjectTool loses the client and the runner, and nothing routine builds one.
@@ -76,8 +84,8 @@ final class HeadlessKitPackageTests: XCTestCase {
 
 		let requirements = try projectRequirements(for: Self.url)
 		XCTAssertEqual(requirements.count, 1, "The Xcode project must reference \(Self.url) exactly once")
-		XCTAssertEqual(requirements.first?["kind"] as? String, "exactVersion", "The Xcode project must pin HeadlessKit to an exact version")
-		XCTAssertEqual(requirements.first?["version"] as? String, tool.version, "The Xcode project pins another HeadlessKit version than Tools")
+		XCTAssertEqual(requirements.first?["kind"] as? String, kind)
+		XCTAssertEqual(requirements.first?[key] as? String, expected, "The Xcode project pins another HeadlessKit than Tools")
 	}
 
 	/// The argument list of every `.package(…)` call in Tools/Package.swift that names `url`, in any

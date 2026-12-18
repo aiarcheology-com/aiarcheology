@@ -36,7 +36,7 @@ The main purpose is a **fast verification loop for agents**: an agent changes th
 | `HeadlessSimulatorLauncher` | `HeadlessKit`, `HeadlessKitTransport`, `HeadlessScenario` | The host side: `HeadlessTool` (the command line), `HeadlessProject`, the simulator launcher and the test plan (kit 1.0.0, AIA-1008) |
 | `headless` (executable) | `HeadlessSimulatorLauncher` | The command line for a project described by a `headless.json` file (kit 1.0.0) |
 
-The package has no third-party dependencies. Since AIA-1005 it lives in its own private repository, [aiarcheology-com/HeadlessKit](https://github.com/aiarcheology-com/HeadlessKit) (MIT, history kept), and ML Browser consumes it by URL. Its tests (`scripts/test.sh` there, at least 260 by its own floor; 374 at 1.0.0) run in that repository and its own CI, not in this one.
+The package has no third-party dependencies. Since AIA-1005 it lives in its own public repository, [aiarcheology-com/HeadlessKit](https://github.com/aiarcheology-com/HeadlessKit) (MIT, history kept), and ML Browser consumes it by URL. Its tests (`scripts/test.sh` there, at least 260 by its own floor; 374 at 1.0.0) run in that repository and its own CI, not in this one.
 
 **Where the host side lives (AIA-1008, kit 1.0.0).** The kit owns the generic host side: the simulator launcher (device create, boot and erase, install, launch, endpoint discovery, the settle retries), the command line (`build`, `up`, `exec`, `down`, `reset`, `test`; exit code 64 for a bad command line or a step it cannot take yet, such as no build, no device or the app not running, and 1 for everything else, including an app command the parser rejects, such as `exec frob`), the typed `k=v` conversion, the report text, the map's DOT output, the route lint (`HeadlessRouteLint` in `HeadlessScenario`) and the test plan, with their tests. ProjectTool's `headless` forwards every argument to the kit's `HeadlessTool.run` with ProjectToolCore's `MLBrowserHeadless` (`Tools/Sources/ProjectToolCore/Headless.swift`; not the app's entry of the same name), a `HeadlessProject` that keeps only what is ML Browser's: the `aia-headless-` devices, the bundle id, `unittest.sh`'s build, the busy-DerivedData and development-product checks before an install, the launch options and image staging, the four `up` options, and the backend, crash-reporter and `appMoves` refusals (on a refusal the kit closes the connection and terminates the app; ML Browser's refusals exit 64, as they did before 1.0.0). Their tests, with `HeadlessScenarioPolicyTests`, are in ProjectToolCoreTests. See the kit's README, "Drive it from the command line".
 
@@ -44,10 +44,14 @@ The package has no third-party dependencies. Since AIA-1005 it lives in its own 
 
 ### Where ML Browser pins it
 
-- **Two pins, one version.** The Xcode project (`XCRemoteSwiftPackageReference "HeadlessKit"`, exact version) and `Tools/Package.swift` (`exact:`) pin the same tag, currently `v1.3.0` (kit commit `9f9cbc0`). `1.1.0`, `1.2.0` and `1.3.0` are additive: every 1.0.0 signature is unchanged and the wire protocol is still version 1, so the bumps from `v1.0.0` (AIA-1004) to `v1.2.0` (AIA-1025, `2064087`) and on to `v1.3.0` changed the pins and no app or ProjectTool code, and adopt none of their new features. `v1.0.0` tagged the same kit commit (`c7827c4`) as `v1.0.0-rc.3` (AIA-1017, the move model), the last qualified rc. The rc tags stay in the kit's history; a later kit change is a new version and a new pin, never a moved tag. `HeadlessKitPackageTests` in ProjectToolCoreTests fails when the three `Package.resolved` files (Tools, the workspace, the project) disagree on its revision or when a manifest asks for another version, so ProjectTool and the app always speak the same wire protocol. It also fails when `Tools/Package.swift` stops enabling the `HeadlessHost` trait, which only a `-c release` ProjectTool build would otherwise notice. It also fails if `Sources/HeadlessKit*`, `Sources/HeadlessScenario` or `Tests/HeadlessKit*` reappear here.
-- **Credentials.** The repository is private, so resolving it needs read access and GitHub credentials, in two places:
-  - `swift … --package-path Tools` (`headless.sh`, `unittest.sh`, `deliver.sh`, `slopguard-baseline.sh`, `aia-xcode-cloud-poll.sh`) uses the system git and its credential helper: run `gh auth setup-git` once.
-  - Xcode and `xcodebuild` (the app build, `unittest.sh`, `harmonize.sh`) use Xcode's own git by default, which does not read git config: add a GitHub account in Xcode > Settings > Accounts. Alternatively, `defaults write com.apple.dt.Xcode IDEPackageSupportUseBuiltinSCM -bool NO` makes them use the system git and `gh`'s credential, as `harmonize.yml` does in CI. CI needs its own access: GitHub Actions reads it through the `HEADLESSKIT_READ_TOKEN` secret (`harmonize.yml`), and Xcode Cloud through a repository grant in App Store Connect.
+- **One revision for both consumers.** The Xcode project and `Tools/Package.swift` pin
+  [`187f4d9`](https://github.com/aiarcheology-com/HeadlessKit/commit/187f4d94cd05250ae6db86dbc61a5c205b187c44)
+  from HeadlessKit's `main` by full commit hash. This includes automation changes after `v1.3.0`.
+  Both consumers resolve the public package over HTTPS without a token or a local checkout.
+  Before release, switch both manifests to the same stable tag containing these changes.
+- **Pin checks.** `HeadlessKitPackageTests` checks both manifests and all three lockfiles
+  (Tools, workspace and project). It rejects floating branches and missing pins, checks
+  ProjectTool's `HeadlessHost` trait and keeps the kit's sources and tests in their own repository.
 - **Changing the kit.** The kit's code in ML Browser's history is frozen at `v0.1.0`. A change, including a review fix on an open ML Browser PR, goes to the HeadlessKit repository: merge it there, tag a new version and add it to that repository's `CHANGELOG.md`, then bump both pins here. While the kit change is itself still an open PR and ML Browser's work depends on it, tag its reviewed head with a pre-release (`v0.2.0-rc.1`, then `-rc.2` for a review change; never move a tag), pin that, and bump to the final version after the kit PR merges; [RELEASE_CHECK.md](RELEASE_CHECK.md#every-release-headlesskit-footprint) refuses a release with a pre-release pin. For either kind of tag, bump both pins (the Xcode project's version and `Tools/Package.swift`'s `exact:`), resolve both (`xcodebuild -resolvePackageDependencies -workspace ios/MLBrowser.xcworkspace -scheme MLBrowser`, then the same with `-project ios/MLBrowser.xcodeproj`, and `swift package resolve --package-path Tools`), and commit all three `Package.resolved` files.
 
 ### Developing against a local checkout
@@ -55,6 +59,46 @@ The package has no third-party dependencies. Since AIA-1005 it lives in its own 
 To change the kit and the app together without a release, point both consumers at a local clone:
 - **The app:** drag the clone's folder into the workspace in Xcode's navigator. The folder must be named `HeadlessKit`: a local package's identity is its directory name, and a clone under another name fails resolution with "doesn't match override's identity". With the same identity it overrides the pinned one in every build of the workspace, Xcode's and `xcodebuild`'s (`unittest.sh`, `headless.sh build`), for as long as the reference is there. Adding it edits a checked-in file (`contents.xcworkspacedata`), so remove the reference before you commit and check that it and the `Package.resolved` files are unchanged.
 - **Tools:** `swift package --package-path Tools edit --path <absolute path to the clone> headlesskit` makes `swift run --package-path Tools ProjectTool headless …` build against the clone. While it is edited, SwiftPM drops the pin from `Tools/Package.resolved`, so `HeadlessKitPackageTests`, and with it `unittest.sh`'s first step, fails on purpose: an edited resolution must not be committed. Unedit before the sweep and before you commit. `swift package --package-path Tools unedit headlesskit` restores the pin.
+
+### Disposable simulator sessions
+
+Run from the repository root. The test command builds the app and runs the save scenario
+on a temporary simulator. The remaining commands start a separate session, check its
+capabilities, wait for the app and remove the temporary device.
+
+```sh
+scripts/headless.sh test --session auto --report /tmp/mlbrowser-save.json ios/HeadlessScenarios/parity-save-finding.json
+session=$(scripts/headless.sh up --session auto --launch ios/HeadlessScenarios/parity-save-finding.json | jq -er .session)
+scripts/headless.sh exec --session "$session" capabilities
+scripts/headless.sh exec --session "$session" wait ready
+scripts/headless.sh down --session "$session"
+```
+
+The terminal shows each scenario, its steps and the resulting routes. The report is a JSON
+array written at the end of the run. To inspect one scenario, run
+`jq '.[0].steps[] | {name, route, failures}' /tmp/mlbrowser-save.json`.
+For a live session, start `scripts/headless.sh watch --session "$session"` in another
+terminal with the same session name before sending commands. Stop watching with Ctrl+C.
+
+The launch block accepts `resources` (photos relative to the repository root, location,
+appearance and locale) and `requires` (capability names checked on every handshake at launch).
+The adapter reports `stagedImages` when `stage` supplied images for detection, and `realAuth`
+when the app uses Clerk. Importing photos into the Simulator library is independent of staging
+a detection fixture. For example, save this block as a JSON file and pass it to `up --launch`.
+
+```json
+{
+  "stage": ["ios/MLBrowserUnitTests/Fixtures/terrain_iphone.png"],
+  "requires": ["stagedImages"],
+  "resources": {"appearance": "dark", "locale": "de_DE"}
+}
+```
+
+The save-finding parity scenario sets `mockAuthGate` to `signedOut` for the credential-free
+Debug fallback, matching its UI test. This is the only accepted value. It leaves Clerk selection
+unchanged. The scenario checks signed-out state before saving. Sign-in and sync scenarios still
+need the development services. See [HeadlessKit’s automation guide](https://github.com/aiarcheology-com/HeadlessKit/blob/187f4d94cd05250ae6db86dbc61a5c205b187c44/docs/AUTOMATION.md) for `watch`, recording,
+replay, artifact transfers and MCP. Use `scripts/headless.sh` as the command in this repository.
 
 ## Adopting it in an app
 
@@ -349,7 +393,7 @@ scripts/headless.sh up --state a   # installs it on aia-headless-a and launches 
   - `test [--no-build] [--report <file>] [--coverage] [files…]`, which runs every `ios/HeadlessScenarios/*.json` by default, after the static check; `--no-build` uses the product already there, for example right after `unittest.sh`; `--coverage` prints the adapter action coverage after the run (see [the report](#scenarios-schema-v1))
   - `test --lint [files…]`, which runs only the static check, routes and actions: no build, no simulator
 
-  It creates and uses only simulators named `aia-headless-<state>` and never touches any other device. `build` makes `unittest.sh`'s build in its DerivedData (see [which builds share one binary](#ml-browsers-headless-mode)), and every launch passes `-interface headless` ahead of the scenario's options. A scenario's first launch of an installation erases its device and resets its Keychain, making it a fresh install. A freshly erased device can refuse `simctl install` and `simctl launch` for a few seconds after it reports booted, so the tool retries each up to five times, two seconds apart, and prints every retry as one line on standard error. Since kit 1.2.0 a retried first launch uninstalls the app and installs and stages it again before the next attempt, so the retry cannot begin on first-launch state the failed attempt already consumed. `relaunch` keeps its data and does not reinstall. Reinstalling moves the app's data container, and preference writes the system has not yet flushed would be lost with the move. A relaunch quits the app the way a force-quit does, so a preference written in the moment before it can still be lost, as on a device.
+  By default it manages simulators named `aia-headless-<state>`. Use [`--session`](#disposable-simulator-sessions) to scope those names per session. Only an explicit `--device` or `--endpoint` attaches to a running app outside Simulator management. `build` makes `unittest.sh`'s build in its DerivedData (see [which builds share one binary](#ml-browsers-headless-mode)), and every launch passes `-interface headless` ahead of the scenario's options. A scenario's first launch of an installation erases its device and resets its Keychain, making it a fresh install. A freshly erased device can refuse `simctl install` and `simctl launch` for a few seconds after it reports booted, so the tool retries each up to five times, two seconds apart, and prints every retry as one line on standard error. Since kit 1.2.0 a retried first launch uninstalls the app and installs and stages it again before the next attempt, so the retry cannot begin on first-launch state the failed attempt already consumed. `relaunch` keeps its data and does not reinstall. Reinstalling moves the app's data container, and preference writes the system has not yet flushed would be lost with the move. A relaunch quits the app the way a force-quit does, so a preference written in the moment before it can still be lost, as on a device.
 - **Things a run cannot control:** remote `appMessages` can change during a run, and a live message may raise a notification-authorization alert on the device. Neither may be asserted.
 - **Analytics signals from automation.** `consent-allow-persists` chooses `allow`, so every run of it sends the buffered funnel (`free_access.window_granted`, `welcome.shown`, `free_access.continue_tapped`, onboarding) to TelemetryDeck: anonymous, about ten runs per soak. The SDK marks every signal from a Debug build as test mode, and there is one app ID. This is kept on purpose, not substituted: blanking the app ID would let the scenario pass with analytics never activating. If the owner prefers no test signals at all, the alternative is to blank the app ID in headless mode at runtime; blanking `TELEMETRYDECK_APP_ID` in the build would split headless mode's product from `unittest.sh`'s (AIA-0991). The scenario would then need a store-level check instead of `context.analytics.enabled`.
 - **Error codes.** `error-contract` provokes, against the real app, `unknownAction`, `unreachable`, `unknownCondition`, `timeout`, `actionFailed` (`detect-image` on the committed text file `ios/HeadlessScenarios/Fixtures/not-an-image.png`) and `invalidArgument`, and checks that the app still works afterwards. `malformedRequest`, `unknownCommand`, `unauthorized`, `protocolMismatch` and `busy` cannot be written in a scenario, nor can `undeclaredTransition` or `invalidDeclaration` against an adapter that matches the app; the HeadlessKit tests cover them.

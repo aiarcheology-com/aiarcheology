@@ -104,6 +104,12 @@ final class HeadlessLaunchArgumentsTests: XCTestCase {
 		XCTAssertEqual(rejection(["appMoves": "off"]), "unknown launch option(s): appMoves", "not a scenario launch key")
 	}
 
+	func testKeylessParityCanRequestSignedOutButCannotSimulateASignIn() throws {
+		XCTAssertEqual(try make(["mockAuthGate": "signedOut"]).arguments, ["-mockAuthGate", "signedOut"])
+		XCTAssertThrowsError(try make(["mockAuthGate": "ready"]))
+		XCTAssertThrowsError(try make(["mockAuthGate": false]))
+	}
+
 	func testMistakesAreErrors() {
 		let invalid: [JSONValue] = [
 			"subscribed",
@@ -565,6 +571,18 @@ final class MLBrowserHeadlessTests: XCTestCase {
 
 	// MARK: - Launch preparation
 
+	func testSimulatorOptionsComposeWithAppArgumentsAndRespectValidation() throws {
+		let preparation = try project().prepareLaunch([
+			"mockSubscription": "subscribed", "resources": ["locale": "de_DE"], "requires": ["realAuth"]
+		])
+		XCTAssertEqual(preparation.arguments, ["-mockSubscription", "subscribed", "-AppleLocale", "de_DE"])
+		XCTAssertEqual(preparation.requiredCapabilities, ["realAuth"])
+		XCTAssertNil(preparation.stage)
+		XCTAssertThrowsError(try project().prepareLaunch(["resources": ["appearance": "dim"]]))
+		XCTAssertThrowsError(try project().prepareLaunch(["requires": [false]]))
+		XCTAssertThrowsError(try project().prepareLaunch(["resources": .object([:]), "unexpected": true]))
+	}
+
 	func testPrepareLaunchStagesOnlyWhenTheBlockListsImages() throws {
 		let plain = try project().prepareLaunch(["mockSubscription": "subscribed"])
 		XCTAssertEqual(plain.arguments, ["-mockSubscription", "subscribed"])
@@ -579,7 +597,10 @@ final class MLBrowserHeadlessTests: XCTestCase {
 		try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
 		try Data("old".utf8).write(to: staged)
 
-		let preparation = try project(root: repository).prepareLaunch(["stage": ["images/site.png"]])
+		let preparation = try project(root: repository).prepareLaunch([
+			"stage": ["images/site.png"], "resources": ["appearance": "dark"], "requires": ["stagedImages"]
+		])
+		XCTAssertEqual(preparation.requiredCapabilities, ["stagedImages"])
 		XCTAssertEqual(preparation.arguments, ["-headlessStagedImage", "site.png"])
 		try XCTUnwrap(preparation.stage)(container)
 		XCTAssertEqual(try Data(contentsOf: staged), Data("new".utf8), "a staged file of the same name is replaced")

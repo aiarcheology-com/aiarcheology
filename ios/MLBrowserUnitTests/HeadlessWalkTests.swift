@@ -344,6 +344,7 @@ final class HeadlessWalkTests: XCTestCase {
 		XCTAssertNotEqual(parts.findingsDirectory, FindingScreenshotStore.directory, "[walk \(name)]")
 
 		let application = MLBrowserHeadlessApplication(parts: parts, launchOptions: .object([:]), crashReporting: false)
+		XCTAssertEqual(application.headlessCapabilities, ["realAuth": false, "stagedImages": true])
 		backupConsentActionNames.formUnion(HeadlessBackupConsentScreen(findingsSync: parts.findingsSync).actions().map(\.name))
 		let walker = Walker(name: name, application: application, world: world, ready: ready)
 		walkers.append(walker)

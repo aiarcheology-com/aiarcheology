@@ -19,7 +19,7 @@ import HeadlessKit
 /// Every action calls the method the UI calls for the same user intent; see
 /// `specification/HEADLESS.md` for the routes and what each one offers.
 @MainActor
-final class MLBrowserHeadlessApplication: HeadlessApplication {
+final class MLBrowserHeadlessApplication: HeadlessFeatures {
 
 	private let parts: HeadlessAppParts
 	private let launchOptions: JSONValue
@@ -66,6 +66,11 @@ final class MLBrowserHeadlessApplication: HeadlessApplication {
 			launchOptions: launchOptions.json,
 			crashReporting: DependencyContainer.shared.usesRealCrashReporter
 		)
+	}
+
+	/// Launch-time inputs available to the adapters, independent of the current route.
+	var headlessCapabilities: [String: Bool] {
+		["realAuth": parts.usesRealAuth, "stagedImages": !parts.stagedNames.isEmpty]
 	}
 
 	var metadata: [String: JSONValue] {

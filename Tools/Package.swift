@@ -22,16 +22,15 @@ let package = Package(
         // `swift run --package-path Tools ProjectTool setup` on every Xcode Cloud action, against
         // a clone whose directory name we do not control.
         .package(name: "NativeModelConverter", path: ".."),
-        // Headless mode's kit (AIA-0970), in its own private repository since AIA-1005. The app
-        // pins the same exact version in the Xcode project, and ProjectToolCoreTests fails when the
+        // Headless mode's kit (AIA-0970), in its own public repository since AIA-1005. The app
+        // pins the same revision in the Xcode project, and ProjectToolCoreTests fails when the
         // manifests or the three Package.resolved files (Tools, the workspace, the project)
         // disagree, so the tool and the app speak one wire protocol.
-        // Resolving it needs GitHub credentials for git over HTTPS (`gh auth setup-git`).
         // Since 0.2.0 the kit compiles only under `DEBUG || HeadlessHost`, so an app's Release build
         // carries none of it (AIA-1006). ProjectTool is a host: the trait keeps the client and the
         // runner in a `-c release` build, and since 1.0.0 the simulator launcher behind `headless`
         // (AIA-1008). The app must never enable it.
-        .package(url: "https://github.com/aiarcheology-com/HeadlessKit.git", exact: "1.3.0", traits: ["HeadlessHost"])
+        .package(url: "https://github.com/aiarcheology-com/HeadlessKit.git", revision: "187f4d94cd05250ae6db86dbc61a5c205b187c44", traits: ["HeadlessHost"])
     ],
     targets: [
         // Pure, testable logic. A test target cannot `@testable import` an executable target,
@@ -52,7 +51,7 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SupportLogFormat", package: "NativeModelConverter"),
                 // Headless mode's tooling (AIA-0970): the kit's `headless` commands, from the same
-                // pinned HeadlessKit version the app links (see the dependency above).
+                // pinned HeadlessKit revision the app links (see the dependency above).
                 .product(name: "HeadlessSimulatorLauncher", package: "HeadlessKit")
             ]
         ),

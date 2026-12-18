@@ -10,13 +10,15 @@
           "isAnalyticsEnabled": true,
           "isCrossDeviceAnalyticsIdentityEnabled": false
         },
+        "mockAuthGate": "signedOut",
+        "requires": ["stagedImages"],
         "stage": [ "ios/MLBrowserUnitTests/Fixtures/terrain_iphone.png" ]
       }
     }
   },
   "steps": [
     { "name": "a fresh install opens on the free-access Welcome screen",
-      "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" } ] },
+      "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" }, { "equals": { "pointer": "/context/auth/signedIn", "value": false } } ] },
     { "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
     { "name": "skip the tour", "perform": { "action": "skip" }, "expect": [ { "route": "consent" } ] },
     { "name": "decline analytics", "perform": { "action": "deny" }, "expect": [ { "route": "home" } ] },

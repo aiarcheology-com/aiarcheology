@@ -149,17 +149,11 @@ public enum HeadlessLaunchArguments {
 		guard let members = options.objectValue else {
 			throw Invalid(description: "launch options must be an object")
 		}
-		let unknown = Set(members.keys).subtracting(["mockSubscription", "flags", "freeAccessEndsIn", "stage"])
+		let unknown = Set(members.keys).subtracting(["mockSubscription", "mockAuthGate", "flags", "freeAccessEndsIn", "stage"])
 		guard unknown.isEmpty else {
 			throw Invalid(description: "unknown launch option(s): \(unknown.sorted().joined(separator: ", "))")
 		}
-		var arguments: [String] = []
-		if let mock = members["mockSubscription"] {
-			guard let outcome = mock.stringValue, ["subscribed", "notSubscribed"].contains(outcome) else {
-				throw Invalid(description: "mockSubscription must be \"subscribed\" or \"notSubscribed\"")
-			}
-			arguments += ["-mockSubscription", outcome]
-		}
+		var arguments = try mockArguments(members)
 		if let flags = members["flags"] {
 			guard let pins = flags.objectValue else {
 				throw Invalid(description: "flags must be an object of key: true|false")
@@ -198,6 +192,23 @@ public enum HeadlessLaunchArguments {
 			}
 		}
 		return HeadlessLaunchPlan(arguments: arguments, stagedImages: stagedImages)
+	}
+
+	private static func mockArguments(_ members: [String: JSONValue]) throws -> [String] {
+		var arguments: [String] = []
+		if let mock = members["mockSubscription"] {
+			guard let outcome = mock.stringValue, ["subscribed", "notSubscribed"].contains(outcome) else {
+				throw Invalid(description: "mockSubscription must be \"subscribed\" or \"notSubscribed\"")
+			}
+			arguments += ["-mockSubscription", outcome]
+		}
+		// Only the credential-free Debug fallback reads this argument. It cannot select the
+		// provider or sign a user in. A Clerk build still has to meet the scenario's precondition.
+		if let gate = members["mockAuthGate"] {
+			guard gate == "signedOut" else { throw Invalid(description: "mockAuthGate must be signedOut") }
+			arguments += ["-mockAuthGate", "signedOut"]
+		}
+		return arguments
 	}
 
 	/// Validates one `stage` entry: a relative path to an existing regular png/jpg/jpeg file inside
@@ -378,12 +389,18 @@ public struct MLBrowserHeadless: HeadlessProject {
 	}
 
 	public func prepareLaunch(_ options: JSONValue) throws -> HeadlessLaunchPreparation {
-		let plan = try HeadlessLaunchArguments.make(from: options, repositoryRoot: root)
-		let images = plan.stagedImages
-		guard images.isEmpty == false else { return HeadlessLaunchPreparation(arguments: plan.arguments) }
-		return HeadlessLaunchPreparation(arguments: plan.arguments) { container in
-			try Self.stage(images, in: container)
+		guard var members = options.objectValue else {
+			throw HeadlessLaunchArguments.Invalid(description: "launch options must be an object")
 		}
+		let resources = members.removeValue(forKey: "resources")
+		let requires = members.removeValue(forKey: "requires")
+		let plan = try HeadlessLaunchArguments.make(from: .object(members), repositoryRoot: root)
+		var preparation = HeadlessLaunchPreparation(arguments: plan.arguments)
+		try preparation.applySimulatorOptions(resources: resources, requires: requires, relativeTo: root)
+		if !plan.stagedImages.isEmpty {
+			preparation.stage = { container in try Self.stage(plan.stagedImages, in: container) }
+		}
+		return preparation
 	}
 
 	public func accept(_ hello: ServerHello, appMoves: AppMoves) throws {
@@ -423,7 +440,7 @@ public struct MLBrowserHeadless: HeadlessProject {
 				// Nothing staged under this name yet.
 			}
 			try FileManager.default.copyItem(at: image.source, to: destination)
-			print("  staged \(image.name)")
+			FileHandle.standardError.write(Data("  staged \(image.name)\n".utf8))
 		}
 	}
 
