@@ -33,14 +33,13 @@ final class AppMessagesUITests: UITestCase {
 		[{"id":"\(interactiveID)","title":"Enjoying the app?","body":"Tell us what you think.","surfaces":["inApp"],"buttons":[{"id":"yes","label":"Yes"},{"id":"no","label":"No"}]}]
 		"""
 	}
-	/// Info message on `login` — display-only over the sign-in screen.
+	/// Legacy login-only payloads have no mounted banner.
 	private var infoLogin: String {
 		"""
 		[{"id":"info-login-\(runToken)","title":"Welcome back","body":"Sign in to continue.","surfaces":["login"]}]
 		"""
 	}
-	/// Interactive message targeting `login` (and `inApp`). Interactive messages are hidden on the
-	/// pre-auth login surface, so this must never render a banner there.
+	/// A mixed payload still requires sign-in for interactive buttons on `inApp`.
 	private var interactiveLogin: String {
 		"""
 		[{"id":"interactive-login-\(runToken)","title":"Rate us","body":"Please rate the app.","surfaces":["login","inApp"],"buttons":[{"id":"ok","label":"OK"}]}]

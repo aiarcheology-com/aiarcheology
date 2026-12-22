@@ -111,11 +111,11 @@ final class SupportRequestTests: XCTestCase {
 
 	// MARK: - Categories
 
-	func testCategories_AreTheSixSpecified() {
+	func testCategories_matchTheFiveSupportInboxTags() {
 		XCTAssertEqual(
 			Set(SupportCategory.allCases.map(\.rawValue)),
 			["bug", "account", "featureRequest", "privacy", "other"],
-			"AIA-0440 specifies exactly these; the rawValues are the support inbox's filter contract"
+			"These raw values are the support inbox’s filter contract"
 		)
 	}
 

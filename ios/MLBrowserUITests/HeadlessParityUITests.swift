@@ -7,7 +7,7 @@
 
 import XCTest
 
-/// Drives the app through the four flows of the `parity-*` headless scenarios and checks that the
+/// Drives the app through the three flows of the `parity-*` headless scenarios and checks that the
 /// screens it lands on are the routes those scenarios expect (AIA-0984).
 ///
 /// Each test reads its scenario from this bundle, so the expected sequence has one source: the file

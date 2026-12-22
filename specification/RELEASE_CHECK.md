@@ -5,9 +5,8 @@ What is still owed before a version can be submitted, per release.
 **Scope:** the things a build alone cannot settle — App Store Connect metadata, human-eye checks, and
 decisions. Engineering work lives in issues; this file is the gate in front of the submit button.
 
-**How to use it:** work top-down. An item is ticked only when someone has *done the thing*, not when
-the code looks right — see the note at the end of the 1.0.7 section for why that distinction earned
-its own paragraph.
+Work through the checks in order. Record the date, build and observed result before marking
+a check complete. Leave manual or external checks open until verified on the relevant surface.
 
 ---
 
@@ -172,7 +171,9 @@ broken feature.** That is the trade this file exists to catch.
       [existing remote settings](FEATUREFLAGS.md#compatibility-with-older-installs).
       Verify fresh install, relaunch after sync, and upgrade from a previous access window
       on shipped devices. Record build numbers and observed onboarding, Settings, support
-      categories and account deletion copy. Keep the product off sale.
+      categories and account deletion copy. In App Store Connect, check Subscriptions →
+      `com.aiarcheology.premium.monthly` → Availability. Keep that legacy subscription
+      removed from sale and the free app available.
 - [ ] Check the actual store description, screenshots and review notes for all locales.
       Remove instructions for buying or managing a subscription. Preserve working reviewer
       access to account-backed features. Track publication and manual evidence separately.

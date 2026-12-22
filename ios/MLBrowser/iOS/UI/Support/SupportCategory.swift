@@ -9,8 +9,7 @@ import Foundation
 
 /// The kind of help a user is asking for.
 ///
-/// The six cases are the set specified in AIA-0440: letting people classify the request up front
-/// is the difference between a support inbox that can be triaged and one that cannot.
+/// The five categories let the support inbox route requests by topic.
 ///
 /// `rawValue` is a **stable tag**, spelled out explicitly rather than synthesised from the case
 /// name, and it is what reaches the subject line — so inbox filters and labels key off it. Never

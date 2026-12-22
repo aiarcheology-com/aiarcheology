@@ -10,7 +10,7 @@ import Foundation
 import OSLog
 
 /// A single remotely-delivered message that the app can surface on one or more UI surfaces
-/// (login, in-app, about).
+/// (in-app, About, Settings and the legacy login value).
 ///
 /// **Payload schema** (JSON array of message objects; unknown keys ignored):
 /// ```json

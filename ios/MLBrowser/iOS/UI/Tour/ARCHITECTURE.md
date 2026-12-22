@@ -59,7 +59,7 @@ flowchart TB
     TGT -->|weak native view markers| PK
 
     AS -->|initialize → migrateAndArmIfNeeded (arms)| TS
-    SGV -->|startTourIfClear → startIfArmed (starts)| TS
+    SGV -->|beginOnboarding or continueIntroduction → startIfArmed| TS
     CV -->|onChange drawer.isOpen / onReceive detection,findMode → evaluate/pickModeDidStart| TS
     DC -->|cutout tap → performCutoutAction (enable)| TS
     SFS -->|onAppear captureDidStart / save → findingDidSave| TS

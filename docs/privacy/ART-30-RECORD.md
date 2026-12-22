@@ -2,7 +2,7 @@
 
 **Controller:** Vladimír Cortes Slavík, trading as AI Archeology, Veilchenweg 21, 61381 Friedrichsdorf, Germany — info@aiarcheology.com
 **Service:** ML Browser (iOS)
-**Last reviewed:** 2026-08-26
+**Last reviewed:** 2026-12-22 (A2 historical subscriptions and Apple recipient entry). Previous full review 2026-08-26.
 **Scope of this document:** the whole app. The cloud back-up of findings (AIA-713) is activity **A5** and is the reason this record was written; the other activities are recorded so the register is complete.
 
 No DPO is appointed — the controller is a sole trader, and none of Art. 37(1)(a)–(c) applies: there is no public-authority processing, no large-scale regular and systematic monitoring, and no large-scale processing of Art. 9 data.

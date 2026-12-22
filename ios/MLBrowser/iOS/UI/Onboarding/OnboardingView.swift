@@ -12,6 +12,7 @@ struct OnboardingView<Content: View>: View {
 				if tour.isShowingIntroduction {
 					WelcomeView(continueAction: tour.continueIntroduction)
 						.background(Color(uiColor: .systemBackground))
+						.accessibilityAddTraits(.isModal)
 						.transition(.opacity)
 				}
 			}

@@ -21,7 +21,8 @@
     { "name": "onboarding is not repeated", "wait": { "condition": "ready", "timeout": 120 },
       "expect": [ { "route": "home" } ] },
     { "name": "the onboarding and analytics states survive relaunch",
-      "expect": [ { "equals": { "pointer": "/context/onboarding", "value": "${onboarding}" } } ] },
+      "expect": [ { "equals": { "pointer": "/context/onboarding", "value": "${onboarding}" } },
+                  { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] },
     { "name": "the model comes back loaded", "wait": { "condition": "model-loaded", "arguments": { "id": "${model}" }, "timeout": 120 } },
     { "name": "and switched on in the menu", "goto": "drawer",
       "expect": [

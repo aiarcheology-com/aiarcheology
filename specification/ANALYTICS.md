@@ -44,8 +44,10 @@ first launch → ConfigCat availability ON
 Policy, with the footer stating the collection limits. It is no longer in Settings' own sections.
 
 The choice follows Welcome and the first tour. `AnalyticsChoiceGate` waits while the tour is
-armed or running, including a relaunch after interruption. An unresolved or unavailable
-account never grants consent. A sign-out can defer an unanswered anonymous choice.
+armed or running, including a relaunch after interruption. Device-wide consent can be
+answered while authentication is unresolved. With account-scoped identity enabled, the
+choice waits until the app knows which account or anonymous scope applies. Sign-out can
+defer an unanswered anonymous choice.
 
 `AnalyticsState` holds at most 16 pre-consent events in memory. Payload-free events collapse
 to one occurrence each. Overflow removes the newest volume event. A decline discards pending
@@ -76,7 +78,7 @@ makes the summary one-per-scope-stint rather than one-per-session.
 
 ## Current events
 
-All event names have the `com.aiarcheology.` prefix.
+All custom event names have the `com.aiarcheology.` prefix. The SDK uses its own names for lifecycle signals.
 
 | Signal | Meaning |
 |-|-|
