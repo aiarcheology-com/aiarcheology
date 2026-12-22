@@ -1,4 +1,4 @@
-Build: Free access and onboarding
+Build: 1.0.13 — Free access and onboarding
 
 • On a fresh install, start offline. Continue from Welcome and skip the tour. If prompted, decline analytics. Check that you can open the browser and Settings without an account. Reconnect and confirm analytics stays off after relaunch.
 • Quit during the tour and reopen the app. The unfinished tour should resume without repeating Welcome. Complete or skip the tour and verify it stays dismissed after relaunch.
