@@ -8,20 +8,12 @@
 import XCTest
 @testable import ML_Browser
 
-/// Which screen headless mode reports, from the inputs the root gates read.
-///
-/// The baseline is the state a fresh install reaches once its Welcome screen is gone: the root gate
-/// shows the app proper, the first-run tour is running, and consent is unanswered. The root gate's
-/// own answers (`display`, the Welcome screen it raised) come from `SubscriptionGateCoordinator`,
-/// whose ordering `SubscriptionGateCoordinatorTests` covers.
 final class HeadlessRouteDecisionTests: XCTestCase {
 
 	private func decision(_ adjust: (inout HeadlessRouteDecision) -> Void = { _ in }) -> HeadlessRouteDecision {
 		var decision = HeadlessRouteDecision(
 			isReady: true,
-			display: .content,
-			presentedWelcome: nil,
-			isDay0AcknowledgementPending: false,
+			isShowingIntroduction: false,
 			isTourPendingOrRunning: true,
 			consentPresentation: .ask,
 			isAskDeferredAfterSignOut: false,
@@ -87,76 +79,9 @@ final class HeadlessRouteDecisionTests: XCTestCase {
 		XCTAssertEqual(asked.route(afterClosing: .account), .consent)
 	}
 
-	func test_theRootGatesDisplay_decidesThePaywallAndTheHold() {
-		XCTAssertEqual(decision { $0.display = .wall }.route, .paywall, "the wall")
-		XCTAssertEqual(decision { $0.display = .wallOverContent }.route, .paywall, "the wall over the app")
-		XCTAssertEqual(decision { $0.display = .hold }.route, .gate, "the hold")
-		XCTAssertEqual(decision { $0.display = .content }.route, .tour)
+	func test_introductionPrecedesTourAndConsent() {
+		XCTAssertEqual(decision { $0.isShowingIntroduction = true }.route, .welcome)
 	}
-
-	func test_thePaywallOverTheApp_coversTheConsentQuestionAndTheApp() {
-		XCTAssertEqual(decision {
-			$0.display = .wallOverContent
-			$0.isTourPendingOrRunning = false
-			$0.hasEverShownAnalyticsContent = true
-		}.route, .paywall, "the question is under the gate's overlay")
-		XCTAssertEqual(decision { $0.display = .wallOverContent; $0.isDrawerOpen = true }.route, .paywall)
-	}
-
-	/// A sheet presented before access ran out is drawn above the whole gate, so it stays usable and
-	/// can be closed; the paywall is what it closes onto.
-	func test_aSheetOpenWhenAccessRunsOut_staysAboveThePaywall() {
-		let expired: (inout HeadlessRouteDecision) -> Void = {
-			$0.display = .wallOverContent
-			$0.isTourPendingOrRunning = false
-			$0.consentPresentation = .resolved
-		}
-		XCTAssertEqual(decision { expired(&$0); $0.isSaveFindingPresented = true }.route, .saveFinding)
-		XCTAssertEqual(decision { expired(&$0); $0.isDrawerOpen = true; $0.isAccountPresented = true }.route, .account)
-		let findings = decision { expired(&$0); $0.isDrawerOpen = true; $0.isFindingsPresented = true }
-		XCTAssertEqual(findings.route, .findings)
-		XCTAssertEqual(findings.route(afterClosing: .findings), .paywall)
-		XCTAssertEqual(decision { $0.display = .wall; $0.isSaveFindingPresented = true }.route, .paywall, "no app behind the wall to present from")
-	}
-
-	/// The back-up question sits at the scene root, above the gate, and holds only for the analytics
-	/// question — which the paywall hides but does not unmount.
-	func test_theBackupQuestion_isAboveThePaywall_unlessTheAnalyticsQuestionHoldsIt() {
-		XCTAssertEqual(decision { $0.display = .wall; $0.isBackupConsentPending = true }.route, .backupConsent)
-		XCTAssertEqual(decision {
-			$0.display = .wallOverContent
-			$0.isTourPendingOrRunning = false
-			$0.consentPresentation = .resolved
-			$0.isBackupConsentPending = true
-		}.route, .backupConsent)
-		XCTAssertEqual(decision {
-			$0.display = .wallOverContent
-			$0.isTourPendingOrRunning = false
-			$0.hasEverShownAnalyticsContent = true
-			$0.isBackupConsentPending = true
-		}.route, .paywall, "held by the analytics question under the paywall")
-	}
-
-	func test_aRaisedWelcomeScreen_isTheWelcomeRoute_overTheTour() {
-		let prompt = FreeAccessPrompt(days: 14, endsOn: .distantFuture)
-		XCTAssertEqual(decision { $0.presentedWelcome = .freeAccess(prompt) }.route, .welcome)
-		XCTAssertEqual(decision { $0.presentedWelcome = .introduction }.route, .welcome, "the payments-off introduction")
-		XCTAssertEqual(decision {
-			$0.presentedWelcome = .introduction
-			$0.isTourPendingOrRunning = false
-			$0.isDay0AcknowledgementPending = true
-		}.route, .welcome)
-	}
-
-	func test_aDay0AcknowledgementWithNoWelcomeUp_onlyDefersTheQuestion() {
-		// The coordinator shows no Welcome screen to a subscriber whose window owes day 0, so only
-		// the analytics gate reads the pending acknowledgement: the ask waits, content shows.
-		XCTAssertEqual(decision {
-			$0.isTourPendingOrRunning = false
-			$0.isDay0AcknowledgementPending = true
-		}.route, .home)
-	}
-
 	func test_consent_followsTheGatesOwnDisplayRules() {
 		let noTour: (inout HeadlessRouteDecision) -> Void = { $0.isTourPendingOrRunning = false }
 		XCTAssertEqual(decision { noTour(&$0); $0.consentPresentation = .pending }.route, .consent, "held before content")
@@ -181,7 +106,7 @@ final class HeadlessRouteDecisionTests: XCTestCase {
 	/// A sheet sits above the question over content, and is gone with the view that presented it when
 	/// a gate replaces the app proper. The save sheet carries the tour inside it, so the tour stays on
 	/// top of it.
-	func test_theSaveSheet_coversTheQuestion_carriesTheTour_andGoesWithAGateThatReplacesTheApp() {
+	func test_theSaveSheet_coversTheQuestion_carriesTheTour() {
 		XCTAssertEqual(decision { $0.isSaveFindingPresented = true }.route, .tour, "the tour inside the sheet")
 		XCTAssertEqual(decision {
 			$0.isSaveFindingPresented = true
@@ -193,12 +118,6 @@ final class HeadlessRouteDecisionTests: XCTestCase {
 			.consent,
 			"the analytics gate's choice replaces the app proper, and the web screen with it"
 		)
-		XCTAssertEqual(decision {
-			$0.isSaveFindingPresented = true
-			$0.isTourPendingOrRunning = false
-			$0.consentPresentation = .resolved
-			$0.display = .wall
-		}.route, .paywall)
 		XCTAssertEqual(decision { $0.isSaveFindingPresented = true; $0.isReady = false }.route, .launching)
 	}
 
@@ -218,9 +137,6 @@ final class HeadlessRouteDecisionTests: XCTestCase {
 		XCTAssertEqual(pending.route, .account, "a sheet outranks the back-up question")
 		XCTAssertEqual(pending.route(afterClosing: .account), .backupConsent)
 
-		let expired = decision { content(&$0); $0.display = .wallOverContent; $0.isSignInOfferPresented = true }
-		XCTAssertEqual(expired.route, .account, "a sheet presented before access ran out stays above the paywall")
-		XCTAssertEqual(expired.route(afterClosing: .account), .paywall)
 	}
 
 	func test_theFindingsList_showsOnlyOverTheOpenDrawer() {
@@ -274,13 +190,11 @@ final class HeadlessRouteDecisionTests: XCTestCase {
 		XCTAssertEqual(decision { $0.isBackupConsentPending = true }.route, .backupConsent, "over the tour, from the scene root")
 	}
 
-	/// The back-up question is an overlay at the scene root, so it draws over both gates and the tour;
+	/// The back-up question is an overlay at the scene root, so it draws over Welcome and the tour;
 	/// only the analytics question on screen holds it.
 	func test_theBackupQuestion_drawsOverTheGatesAndTheTour() {
-		XCTAssertEqual(decision { $0.display = .hold; $0.isBackupConsentPending = true }.route, .backupConsent, "the hold")
-		XCTAssertEqual(decision { $0.display = .wall; $0.isBackupConsentPending = true }.route, .backupConsent, "the wall")
 		XCTAssertEqual(decision {
-			$0.presentedWelcome = .introduction
+			$0.isShowingIntroduction = true
 			$0.isBackupConsentPending = true
 		}.route, .backupConsent, "a Welcome screen")
 	}
@@ -337,13 +251,9 @@ final class HeadlessRouteDecisionTests: XCTestCase {
 		XCTAssertEqual(saveOverDrawer.route(afterClosing: .home), .saveFinding, "a route that is not a sheet closes nothing")
 	}
 
-	/// `AnalyticsChoiceGate` remembers content only while it is mounted — the root gate shows the
-	/// app, covered or not — and renders its content, a deferred ask included.
+	/// A deferred choice mounts the browser while a full-screen question replaces it.
 	func test_theAnalyticsGatesMemory_followsItsMountAndItsOwnDisplay() {
 		XCTAssertTrue(decision().analyticsGateShowsContent, "a deferred ask renders content")
-		XCTAssertTrue(decision { $0.display = .wallOverContent }.analyticsGateShowsContent)
-		XCTAssertFalse(decision { $0.display = .wall }.analyticsGateShowsContent, "not mounted behind the wall")
-		XCTAssertFalse(decision { $0.display = .hold }.analyticsGateShowsContent, "not mounted during the hold")
 		XCTAssertFalse(decision { $0.isTourPendingOrRunning = false }.analyticsGateShowsContent, "the question is the screen")
 	}
 }
@@ -369,10 +279,9 @@ final class AnalyticsChoiceDisplayTests: XCTestCase {
 		XCTAssertFalse(AnalyticsChoiceDisplay.asksOverContent(presentation: .resolved, hasEverShownContent: true, isAskDeferred: false))
 	}
 
-	func test_isAskDeferred_isAnyOfTheThreeReasons() {
-		XCTAssertFalse(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: false, isDay0AcknowledgementPending: false, isTourPendingOrRunning: false))
-		XCTAssertTrue(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: true, isDay0AcknowledgementPending: false, isTourPendingOrRunning: false))
-		XCTAssertTrue(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: false, isDay0AcknowledgementPending: true, isTourPendingOrRunning: false))
-		XCTAssertTrue(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: false, isDay0AcknowledgementPending: false, isTourPendingOrRunning: true))
+	func test_isAskDeferred_isDeferredAfterSignOutOrDuringOnboarding() {
+		XCTAssertFalse(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: false, isTourPendingOrRunning: false))
+		XCTAssertTrue(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: true, isTourPendingOrRunning: false))
+		XCTAssertTrue(AnalyticsChoiceDisplay.isAskDeferred(afterSignOut: false, isTourPendingOrRunning: true))
 	}
 }

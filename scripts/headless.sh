@@ -1,7 +1,7 @@
 #!/bin/bash
 # The headless ML Browser (AIA-0970): build it, run it on its own simulators, drive it, run scenarios.
 #   scripts/headless.sh build
-#   scripts/headless.sh up --state a --mock-subscription subscribed --flag isPaymentsEnabled=true
+#   scripts/headless.sh up --state a --flag isAnalyticsEnabled=true
 #   scripts/headless.sh exec --state a goto drawer
 #   scripts/headless.sh exec --state a map                (every route and possible transition, as JSON)
 #   scripts/headless.sh exec --state a --format dot map   (the same as a Graphviz graph; options go before the command)

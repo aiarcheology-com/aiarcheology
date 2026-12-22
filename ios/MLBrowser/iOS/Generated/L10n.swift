@@ -108,12 +108,8 @@ internal enum L10n {
     /// Sign Out
     internal static let signOut = L10n.tr("Localizable", "auth.signOut", fallback: "Sign Out")
     internal enum Account {
-      /// Deleting your account does not cancel your subscription. Cancel it in the App Store.
-      internal static let deleteBillingNote = L10n.tr("Localizable", "auth.account.deleteBillingNote", fallback: "Deleting your account does not cancel your subscription. Cancel it in the App Store.")
       /// Manage Account
       internal static let manage = L10n.tr("Localizable", "auth.account.manage", fallback: "Manage Account")
-      /// Subscription
-      internal static let subscription = L10n.tr("Localizable", "auth.account.subscription", fallback: "Subscription")
       /// Account
       internal static let title = L10n.tr("Localizable", "auth.account.title", fallback: "Account")
       internal enum Delete {
@@ -131,8 +127,6 @@ internal enum L10n {
         internal static let findingsNote = L10n.tr("Localizable", "auth.account.delete.findingsNote", fallback: "The findings saved on this device are not deleted, and you can export them first.")
         /// Permanently deletes your account and anything backed up to it. This cannot be undone.
         internal static let footer = L10n.tr("Localizable", "auth.account.delete.footer", fallback: "Permanently deletes your account and anything backed up to it. This cannot be undone.")
-        /// This permanently deletes your account and cannot be undone. If you have a subscription, this does not cancel it — cancel it in the App Store.
-        internal static let messageBilling = L10n.tr("Localizable", "auth.account.delete.messageBilling", fallback: "This permanently deletes your account and cannot be undone. If you have a subscription, this does not cancel it — cancel it in the App Store.")
         /// Delete Account?
         internal static let title = L10n.tr("Localizable", "auth.account.delete.title", fallback: "Delete Account?")
       }
@@ -996,106 +990,6 @@ internal enum L10n {
       internal static let title = L10n.tr("Localizable", "models.empty.title", fallback: "No Models")
     }
   }
-  internal enum Paywall {
-    /// Subscribed
-    internal static let active = L10n.tr("Localizable", "paywall.active", fallback: "Subscribed")
-    /// Cancel anytime in your Apple Account settings.
-    internal static let cancelFooter = L10n.tr("Localizable", "paywall.cancelFooter", fallback: "Cancel anytime in your Apple Account settings.")
-    /// Payment is charged to your Apple Account at confirmation. The subscription renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple Account settings.
-    internal static let disclosure = L10n.tr("Localizable", "paywall.disclosure", fallback: "Payment is charged to your Apple Account at confirmation. The subscription renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple Account settings.")
-    /// Payment is charged to your Apple Account when the free trial ends. The subscription renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple Account settings.
-    internal static let disclosureTrial = L10n.tr("Localizable", "paywall.disclosureTrial", fallback: "Payment is charged to your Apple Account when the free trial ends. The subscription renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple Account settings.")
-    /// Your free access has ended. Subscribe to keep using ML Browser and receive all future updates and improvements.
-    internal static let expired = L10n.tr("Localizable", "paywall.expired", fallback: "Your free access has ended. Subscribe to keep using ML Browser and receive all future updates and improvements.")
-    /// Export or Delete Findings
-    internal static let findings = L10n.tr("Localizable", "paywall.findings", fallback: "Export or Delete Findings")
-    /// Continue with unlimited access
-    internal static let headline = L10n.tr("Localizable", "paywall.headline", fallback: "Continue with unlimited access")
-    /// Unlimited access to every feature
-    internal static let headlineFirstMeeting = L10n.tr("Localizable", "paywall.headlineFirstMeeting", fallback: "Unlimited access to every feature")
-    /// Manage Subscription
-    internal static let manage = L10n.tr("Localizable", "paywall.manage", fallback: "Manage Subscription")
-    /// Subscribe to keep using ML Browser and receive all future updates and improvements.
-    internal static let pitch = L10n.tr("Localizable", "paywall.pitch", fallback: "Subscribe to keep using ML Browser and receive all future updates and improvements.")
-    /// Subscribe to use ML Browser and receive all future updates and improvements.
-    internal static let pitchFirstMeeting = L10n.tr("Localizable", "paywall.pitchFirstMeeting", fallback: "Subscribe to use ML Browser and receive all future updates and improvements.")
-    /// Restore Purchases
-    internal static let restore = L10n.tr("Localizable", "paywall.restore", fallback: "Restore Purchases")
-    /// Try Free for %@
-    internal static func startTrial(_ p1: Any) -> String {
-      return L10n.tr("Localizable", "paywall.startTrial", String(describing: p1), fallback: "Try Free for %@")
-    }
-    /// Subscribe
-    internal static let subscribe = L10n.tr("Localizable", "paywall.subscribe", fallback: "Subscribe")
-    /// Terms of Use
-    internal static let terms = L10n.tr("Localizable", "paywall.terms", fallback: "Terms of Use")
-    /// ML Browser
-    internal static let title = L10n.tr("Localizable", "paywall.title", fallback: "ML Browser")
-    /// Enjoying ML Browser?
-    internal static let titleEngaged = L10n.tr("Localizable", "paywall.titleEngaged", fallback: "Enjoying ML Browser?")
-    /// Nothing is charged during your free trial. Billing starts %@ after your purchase completes, unless you cancel.
-    internal static func trialSupport(_ p1: Any) -> String {
-      return L10n.tr("Localizable", "paywall.trialSupport", String(describing: p1), fallback: "Nothing is charged during your free trial. Billing starts %@ after your purchase completes, unless you cancel.")
-    }
-    /// Subscriptions are not available right now. Please try again later.
-    internal static let unavailable = L10n.tr("Localizable", "paywall.unavailable", fallback: "Subscriptions are not available right now. Please try again later.")
-    internal enum Benefit {
-      /// Cancel anytime
-      internal static let cancel = L10n.tr("Localizable", "paywall.benefit.cancel", fallback: "Cancel anytime")
-      /// Every feature in ML Browser
-      internal static let features = L10n.tr("Localizable", "paywall.benefit.features", fallback: "Every feature in ML Browser")
-      /// Unlimited access
-      internal static let unlimited = L10n.tr("Localizable", "paywall.benefit.unlimited", fallback: "Unlimited access")
-      /// Ongoing improvements
-      internal static let updates = L10n.tr("Localizable", "paywall.benefit.updates", fallback: "Ongoing improvements")
-    }
-    internal enum Billing {
-      /// Your Apple Account has already used the free trial, so billing starts as soon as you subscribe.
-      internal static let immediate = L10n.tr("Localizable", "paywall.billing.immediate", fallback: "Your Apple Account has already used the free trial, so billing starts as soon as you subscribe.")
-    }
-    internal enum Failed {
-      /// The purchase could not be completed. Please try again, or use Restore Purchases if your Apple Account was already charged.
-      internal static let message = L10n.tr("Localizable", "paywall.failed.message", fallback: "The purchase could not be completed. Please try again, or use Restore Purchases if your Apple Account was already charged.")
-    }
-    internal enum KeepFreeAccess {
-      /// Keep My Free Days
-      internal static let keep = L10n.tr("Localizable", "paywall.keepFreeAccess.keep", fallback: "Keep My Free Days")
-      /// Subscribing now starts billing as soon as your purchase completes, so the days you have left aren't added to your subscription.
-      internal static let messageNoTrial = L10n.tr("Localizable", "paywall.keepFreeAccess.messageNoTrial", fallback: "Subscribing now starts billing as soon as your purchase completes, so the days you have left aren't added to your subscription.")
-      /// Subscribing now starts your trial as soon as your purchase completes, so the days you have left aren't added to it.
-      internal static let messageWithTrial = L10n.tr("Localizable", "paywall.keepFreeAccess.messageWithTrial", fallback: "Subscribing now starts your trial as soon as your purchase completes, so the days you have left aren't added to it.")
-      /// Subscribe Anyway
-      internal static let subscribeAnyway = L10n.tr("Localizable", "paywall.keepFreeAccess.subscribeAnyway", fallback: "Subscribe Anyway")
-      /// You still have %lld days of free access — no subscription and no payment method needed.
-      internal static func titleNoPaymentNeeded(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "paywall.keepFreeAccess.titleNoPaymentNeeded", p1, fallback: "You still have %lld days of free access — no subscription and no payment method needed.")
-      }
-    }
-    internal enum Pending {
-      /// This purchase needs approval before it can complete. Access is granted automatically once it is approved — you can close this screen.
-      internal static let message = L10n.tr("Localizable", "paywall.pending.message", fallback: "This purchase needs approval before it can complete. Access is granted automatically once it is approved — you can close this screen.")
-      /// Waiting for Approval
-      internal static let title = L10n.tr("Localizable", "paywall.pending.title", fallback: "Waiting for Approval")
-    }
-    internal enum RestoreEmpty {
-      /// No subscription was found for the Apple Account signed in on this device.
-      /// 
-      /// Subscriptions belong to the Apple Account that paid, not to your ML Browser account. If you subscribed with a different Apple Account, sign in to the App Store with that one and tap Restore Purchases again. Buying here would start a second subscription.
-      internal static let messageAppleAccount = L10n.tr("Localizable", "paywall.restoreEmpty.messageAppleAccount", fallback: "No subscription was found for the Apple Account signed in on this device.\n\nSubscriptions belong to the Apple Account that paid, not to your ML Browser account. If you subscribed with a different Apple Account, sign in to the App Store with that one and tap Restore Purchases again. Buying here would start a second subscription.")
-      /// Nothing to Restore
-      internal static let title = L10n.tr("Localizable", "paywall.restoreEmpty.title", fallback: "Nothing to Restore")
-    }
-    internal enum RestoreFailed {
-      /// Your purchases could not be restored. Please try again.
-      internal static let message = L10n.tr("Localizable", "paywall.restoreFailed.message", fallback: "Your purchases could not be restored. Please try again.")
-    }
-    internal enum RestoreRecommended {
-      /// The App Store reports an active subscription for ML Browser. Tap Restore Purchases below to unlock it on this device.
-      internal static let message = L10n.tr("Localizable", "paywall.restoreRecommended.message", fallback: "The App Store reports an active subscription for ML Browser. Tap Restore Purchases below to unlock it on this device.")
-      /// Subscription Found
-      internal static let title = L10n.tr("Localizable", "paywall.restoreRecommended.title", fallback: "Subscription Found")
-    }
-  }
   internal enum Sentry {
     /// Config
     internal static let config = L10n.tr("Localizable", "sentry.config", fallback: "Config")
@@ -1157,8 +1051,6 @@ internal enum L10n {
     internal static let tiledDetectionFooter = L10n.tr("Localizable", "settings.tiledDetectionFooter", fallback: "Choose which tile layouts feed the detector. Enable either or both; both run the union of their tiles.")
     /// Settings
     internal static let title = L10n.tr("Localizable", "settings.title", fallback: "Settings")
-    /// Subscribe
-    internal static let upgrade = L10n.tr("Localizable", "settings.upgrade", fallback: "Subscribe")
     internal enum Frequency {
       /// %lld seconds
       internal static func seconds(_ p1: Int) -> String {
@@ -1198,52 +1090,6 @@ internal enum L10n {
     internal enum Sentry {
       /// Sentry Stats
       internal static let title = L10n.tr("Localizable", "settings.sentry.title", fallback: "Sentry Stats")
-    }
-    internal enum Subscription {
-      /// Free until %@ — no subscription, no payment method.
-      internal static func freeAccessFootnoteNoTrial(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "settings.subscription.freeAccessFootnoteNoTrial", String(describing: p1), fallback: "Free until %@ — no subscription, no payment method.")
-      }
-      /// Free until %1$@ — no subscription, no payment method. Subscribing starts a %2$@ free trial from that moment; your remaining free days aren't added to it.
-      internal static func freeAccessFootnoteWithTrial(_ p1: Any, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "settings.subscription.freeAccessFootnoteWithTrial", String(describing: p1), String(describing: p2), fallback: "Free until %1$@ — no subscription, no payment method. Subscribing starts a %2$@ free trial from that moment; your remaining free days aren't added to it.")
-      }
-      /// Your free trial runs until %@, when the first charge is made.
-      internal static func trialFootnote(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "settings.subscription.trialFootnote", String(describing: p1), fallback: "Your free trial runs until %@, when the first charge is made.")
-      }
-    }
-  }
-  internal enum Subscription {
-    /// Not subscribed
-    internal static let notSubscribed = L10n.tr("Localizable", "subscription.notSubscribed", fallback: "Not subscribed")
-    /// Plan
-    internal static let plan = L10n.tr("Localizable", "subscription.plan", fallback: "Plan")
-    /// %1$@ / %2$@
-    internal static func planTerm(_ p1: Any, _ p2: Any) -> String {
-      return L10n.tr("Localizable", "subscription.planTerm", String(describing: p1), String(describing: p2), fallback: "%1$@ / %2$@")
-    }
-    /// %1$@ per %2$@
-    internal static func planTermSpoken(_ p1: Any, _ p2: Any) -> String {
-      return L10n.tr("Localizable", "subscription.planTermSpoken", String(describing: p1), String(describing: p2), fallback: "%1$@ per %2$@")
-    }
-    /// Renews
-    internal static let renews = L10n.tr("Localizable", "subscription.renews", fallback: "Renews")
-    /// Status
-    internal static let state = L10n.tr("Localizable", "subscription.state", fallback: "Status")
-    /// Free trial
-    internal static let trial = L10n.tr("Localizable", "subscription.trial", fallback: "Free trial")
-    /// Free trial until
-    internal static let trialEnds = L10n.tr("Localizable", "subscription.trialEnds", fallback: "Free trial until")
-    internal enum Period {
-      /// day
-      internal static let day = L10n.tr("Localizable", "subscription.period.day", fallback: "day")
-      /// month
-      internal static let month = L10n.tr("Localizable", "subscription.period.month", fallback: "month")
-      /// week
-      internal static let week = L10n.tr("Localizable", "subscription.period.week", fallback: "week")
-      /// year
-      internal static let year = L10n.tr("Localizable", "subscription.period.year", fallback: "year")
     }
   }
   internal enum Support {
@@ -1306,8 +1152,6 @@ internal enum L10n {
       internal static let other = L10n.tr("Localizable", "support.category.other", fallback: "Other")
       /// Privacy or account deletion
       internal static let privacy = L10n.tr("Localizable", "support.category.privacy", fallback: "Privacy or account deletion")
-      /// Purchase or subscription
-      internal static let purchase = L10n.tr("Localizable", "support.category.purchase", fallback: "Purchase or subscription")
     }
     internal enum MailSetup {
       /// To add an email account, go to Settings → Apps → Mail → Mail Accounts.
@@ -1411,32 +1255,12 @@ internal enum L10n {
     }
   }
   internal enum Welcome {
-    /// No subscription required today. Take your time, discover the app, and decide later if it's right for you.
-    internal static let body = L10n.tr("Localizable", "welcome.body", fallback: "No subscription required today. Take your time, discover the app, and decide later if it's right for you.")
     /// Continue
     internal static let continueButton = L10n.tr("Localizable", "welcome.continueButton", fallback: "Continue")
-    /// Explore everything free for %lld days
-    internal static func headline(_ p1: Int) -> String {
-      return L10n.tr("Localizable", "welcome.headline", p1, fallback: "Explore everything free for %lld days")
-    }
     /// Browse any web page and let on-device detection models point out what they find. A short tour shows you how.
     internal static let introBody = L10n.tr("Localizable", "welcome.introBody", fallback: "Browse any web page and let on-device detection models point out what they find. A short tour shows you how.")
-    /// After your free access ends, you can subscribe for %@ to continue using ML Browser.
-    internal static func priceNote(_ p1: Any) -> String {
-      return L10n.tr("Localizable", "welcome.priceNote", String(describing: p1), fallback: "After your free access ends, you can subscribe for %@ to continue using ML Browser.")
-    }
-    /// After your free access ends, you can subscribe to continue using ML Browser.
-    internal static let priceNoteGeneric = L10n.tr("Localizable", "welcome.priceNoteGeneric", fallback: "After your free access ends, you can subscribe to continue using ML Browser.")
     /// Welcome to ML Browser
     internal static let title = L10n.tr("Localizable", "welcome.title", fallback: "Welcome to ML Browser")
-    internal enum Footer {
-      /// You'll only be asked to subscribe after your free access ends.
-      internal static let askLater = L10n.tr("Localizable", "welcome.footer.askLater", fallback: "You'll only be asked to subscribe after your free access ends.")
-      /// No credit card required.
-      internal static let noCard = L10n.tr("Localizable", "welcome.footer.noCard", fallback: "No credit card required.")
-      /// No payment today.
-      internal static let noPayment = L10n.tr("Localizable", "welcome.footer.noPayment", fallback: "No payment today.")
-    }
   }
 }
 // swiftlint:enable explicit_type_interface function_parameter_count identifier_name line_length

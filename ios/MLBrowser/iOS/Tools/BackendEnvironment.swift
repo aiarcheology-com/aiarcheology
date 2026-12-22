@@ -26,7 +26,7 @@ import ClerkKit
 /// restored from backup has none until `SKReceiptRefreshRequest` completes.
 ///
 /// It stays in use elsewhere, and not all of that is cosmetic — besides Settings' debug section,
-/// Sentry sampling and StoreKit sandbox detection, `DataController` uses it to choose Core Data
+/// Sentry sampling, `DataController` uses it to choose Core Data
 /// mapping-model inference and to gate destructive store-destruction recovery. Those are
 /// pre-existing and out of scope here; this type neither fixes nor worsens them. What it does fix
 /// is that no decision about *which backend holds user data* goes through that inference any more.
@@ -61,7 +61,7 @@ extension BackendEnvironment {
     #elseif AIA_BACKEND_ENV_development
     static let configured: BackendEnvironment = .development
     #else
-    #error("AIA_BACKEND_ENVIRONMENT must be set to exactly 'development' or 'production'. See AUTH-SUBSCRIPTION.md, 'Which backend a build talks to'.")
+    #error("AIA_BACKEND_ENVIRONMENT must be set to exactly 'development' or 'production'. See AUTH.md, 'Which backend a build talks to'.")
     #endif
 
     #if DEBUG

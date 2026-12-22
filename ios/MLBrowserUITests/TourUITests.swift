@@ -49,11 +49,18 @@ final class TourUITests: UITestCase {
 		}
 	}
 
-	/// The tour auto-starts under the `startOnboardingTour` flag and shows its first bubble
-	/// spotlighting the address bar.
+	@MainActor
+	private func launchAndContinueToTour() {
+		launch(LaunchConfig(startOnboardingTour: true))
+		let button = element(AID.welcomeContinue)
+		XCTAssertTrue(waitForHittable(button, timeout: 15))
+		button.tap()
+	}
+
+	/// Continue starts the tour with the address bar highlighted.
 	@MainActor
 	func testTour_startsOnAddressBar() {
-		launch(LaunchConfig(startOnboardingTour: true))
+		launchAndContinueToTour()
 
 		XCTAssertTrue(
 			element(AID.tourBubble).waitForExistence(timeout: 15),
@@ -70,7 +77,7 @@ final class TourUITests: UITestCase {
 	/// drawer, which reveals **Next**; tapping Next advances.
 	@MainActor
 	func testTour_modelsButtonStep_opensDrawerThenNextAdvances() {
-		launch(LaunchConfig(startOnboardingTour: true))
+		launchAndContinueToTour()
 		XCTAssertTrue(element(AID.tourBubble).waitForExistence(timeout: 15), "Tour should start")
 		XCTAssertTrue(waitForCheckpoint(AID.cpTourStep, equals: "addressBar"))
 
@@ -96,7 +103,7 @@ final class TourUITests: UITestCase {
 	/// detection → capture mode → tap the map → save a finding (in the sheet) → finish.
 	@MainActor
 	func testTour_fullHappyPath_throughSaveFinding() throws {
-		launch(LaunchConfig(startOnboardingTour: true))
+		launchAndContinueToTour()
 		// The capture step taps the web map at a fixed coordinate, which is tuned for iPhone
 		// (compact). On regular width (iPad) the chrome/content layout differs, so the engine is
 		// covered by the unit tests + the lighter tour tests there; the full flow runs on iPhone.
@@ -191,7 +198,7 @@ final class TourUITests: UITestCase {
 	/// Skip dismisses the tour, and the gate prevents it re-appearing on a normal launch.
 	@MainActor
 	func testTour_skipDismissesAndGateBlocksReshow() {
-		launch(LaunchConfig(startOnboardingTour: true))
+		launchAndContinueToTour()
 		let bubble = element(AID.tourBubble)
 		XCTAssertTrue(bubble.waitForExistence(timeout: 15), "Tour should start")
 

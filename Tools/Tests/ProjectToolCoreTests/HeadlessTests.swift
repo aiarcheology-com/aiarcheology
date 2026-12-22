@@ -87,13 +87,11 @@ final class HeadlessLaunchArgumentsTests: XCTestCase {
 
 	func testOptionsBecomeLaunchArgumentsInAStableOrder() throws {
 		let launch = try make([
-			"mockSubscription": "subscribed",
-			"flags": ["isPaymentsEnabled": true, "isFreeAccessPeriodEnabled": false]
+			"flags": ["isSupportReportingEnabled": true, "isAnalyticsEnabled": false]
 		])
 		XCTAssertEqual(launch.arguments, [
-			"-mockSubscription", "subscribed",
-			"-headlessFlag", "isFreeAccessPeriodEnabled=false",
-			"-headlessFlag", "isPaymentsEnabled=true"
+			"-headlessFlag", "isAnalyticsEnabled=false",
+			"-headlessFlag", "isSupportReportingEnabled=true"
 		])
 		XCTAssertEqual(launch.stagedImages, [])
 		XCTAssertEqual(try make([:]), HeadlessLaunchPlan(arguments: [], stagedImages: []))
@@ -112,11 +110,10 @@ final class HeadlessLaunchArgumentsTests: XCTestCase {
 
 	func testMistakesAreErrors() {
 		let invalid: [JSONValue] = [
-			"subscribed",
-			["mockSubscriptions": "subscribed"],
-			["mockSubscription": "yes"],
-			["flags": ["isPaymentsEnabled": "true"]],
-			["flags": ["isPaymentEnabled": true]],
+			"invalid",
+			["unknown": true],
+			["flags": ["isSupportReportingEnabled": "true"]],
+			["flags": ["isSupportReportingEnable": true]],
 			["flags": true],
 			["stages": ["images/site.png"]]
 		]
@@ -125,40 +122,11 @@ final class HeadlessLaunchArgumentsTests: XCTestCase {
 		}
 	}
 
-	func testFreeAccessEndsInFollowsTheFlagsAndPrecedesTheStagedImages() throws {
-		let launch = try make([
-			"stage": ["images/site.png"],
-			"freeAccessEndsIn": 90,
-			"flags": ["isPaymentsEnabled": true],
-			"mockSubscription": "notSubscribed"
-		])
-		XCTAssertEqual(launch.arguments, [
-			"-mockSubscription", "notSubscribed",
-			"-headlessFlag", "isPaymentsEnabled=true",
-			"-headlessFreeAccessEndsIn", "90",
-			"-headlessStagedImage", "site.png"
-		])
-		XCTAssertEqual(try make(["freeAccessEndsIn": 30]).arguments, ["-headlessFreeAccessEndsIn", "30"])
-		XCTAssertEqual(try make(["freeAccessEndsIn": 3600]).arguments, ["-headlessFreeAccessEndsIn", "3600"])
-	}
-
-	func testFreeAccessEndsInMustBeWholeSecondsInRange() {
-		for value: JSONValue in [29, 3601, 0, -60, 90.5, "90", true, [90]] {
-			XCTAssertEqual(
-				rejection(["freeAccessEndsIn": value]),
-				"freeAccessEndsIn must be whole seconds within 30...3600, got \(value.jsonString)",
-				value.jsonString
-			)
-		}
-	}
-
 	func testStagedImagesBecomeNamesInTheListedOrderAfterTheOtherOptions() throws {
 		let launch = try make([
-			"mockSubscription": "notSubscribed",
 			"stage": ["images/nested/trench.jpeg", "images/site.png", "images/aerial.JPG"]
 		])
 		XCTAssertEqual(launch.arguments, [
-			"-mockSubscription", "notSubscribed",
 			"-headlessStagedImage", "trench.jpeg",
 			"-headlessStagedImage", "site.png",
 			"-headlessStagedImage", "aerial.JPG"
@@ -245,10 +213,9 @@ final class HeadlessLaunchArgumentsTests: XCTestCase {
 /// checked by the package tests rather than by a grep someone has to remember.
 final class HeadlessScenarioPolicyTests: XCTestCase {
 
-	/// The flags that decide how a fresh install enters the app, which every scenario pins: two are
-	/// launch-captured with no cached value on a fresh install, the analytics switch is live, and the
-	/// identity flag makes the consent question wait on Clerk. See `specification/HEADLESS.md`.
-	static let entryFlags = ["isPaymentsEnabled", "isFreeAccessPeriodEnabled", "isAnalyticsEnabled", "isCrossDeviceAnalyticsIdentityEnabled"]
+	/// Pin the live analytics switch and the launch-captured identity flag so the consent
+	/// question has a predictable scope. See `specification/HEADLESS.md`.
+	static let entryFlags = ["isAnalyticsEnabled", "isCrossDeviceAnalyticsIdentityEnabled"]
 
 	/// The committed scenario files, failing closed: an empty scan means the directory moved, not that
 	/// the policy holds.
@@ -276,14 +243,6 @@ final class HeadlessScenarioPolicyTests: XCTestCase {
 			}
 		}
 		return blocks
-	}
-
-	/// Real StoreKit is the default, and a scenario runs the app the way a new user meets it. The
-	/// mock stays a manual `up` option only.
-	func testNoCommittedScenarioMocksTheSubscription() throws {
-		for block in try launchBlocks() {
-			XCTAssertNil(block.launch["mockSubscription"], "\(block.scenario) installation \(block.installation) uses -mockSubscription")
-		}
 	}
 
 	/// AIA-0990: a green run prints no warning for a cleanup that had nothing to do. Every best-effort
@@ -576,20 +535,16 @@ final class MLBrowserHeadlessTests: XCTestCase {
 	}
 
 	func testUpOptionsFillTheLaunchBlockAScenarioHolds() throws {
-		XCTAssertEqual(project().upOptions.map(\.name), ["mock-subscription", "flag", "free-access-ends-in", "image"])
-		XCTAssertEqual(project().upOptions.map(\.isRepeatable), [false, true, false, true])
+		XCTAssertEqual(project().upOptions.map(\.name), ["flag", "image"])
+		XCTAssertEqual(project().upOptions.map(\.isRepeatable), [true, true])
 		let block = try launch([
-			("mock-subscription", "subscribed"),
-			("flag", "isPaymentsEnabled=true"),
-			("flag", "isFreeAccessPeriodEnabled=false"),
-			("free-access-ends-in", "90"),
+			("flag", "isSupportReportingEnabled=true"),
+			("flag", "isAnalyticsEnabled=false"),
 			("image", "ios/a.png"),
 			("image", "ios/b.jpg")
 		])
 		XCTAssertEqual(JSONValue.object(block), [
-			"mockSubscription": "subscribed",
-			"flags": ["isPaymentsEnabled": true, "isFreeAccessPeriodEnabled": false],
-			"freeAccessEndsIn": 90,
+			"flags": ["isSupportReportingEnabled": true, "isAnalyticsEnabled": false],
 			"stage": ["ios/a.png", "ios/b.jpg"]
 		])
 		XCTAssertEqual(try launch([]), [:], "no option, no key")
@@ -597,10 +552,8 @@ final class MLBrowserHeadlessTests: XCTestCase {
 
 	func testUnusableUpValuesAreUsageErrors() {
 		let cases: [(option: String, value: String, message: String)] = [
-			("flag", "isPaymentsEnabled", "--flag expects key=true|false, got 'isPaymentsEnabled'"),
-			("flag", "isPaymentsEnabled=yes", "--flag expects key=true|false, got 'isPaymentsEnabled=yes'"),
-			("free-access-ends-in", "1.5", "--free-access-ends-in expects whole seconds, got '1.5'"),
-			("free-access-ends-in", "soon", "--free-access-ends-in expects whole seconds, got 'soon'")
+			("flag", "isSupportReportingEnabled", "--flag expects key=true|false, got 'isSupportReportingEnabled'"),
+			("flag", "isSupportReportingEnabled=yes", "--flag expects key=true|false, got 'isSupportReportingEnabled=yes'"),
 		]
 		for (option, value, message) in cases {
 			XCTAssertThrowsError(try launch([(option, value)]), value) { error in
@@ -614,9 +567,9 @@ final class MLBrowserHeadlessTests: XCTestCase {
 
 	func testSimulatorOptionsComposeWithAppArgumentsAndRespectValidation() throws {
 		let preparation = try project().prepareLaunch([
-			"mockSubscription": "subscribed", "resources": ["locale": "de_DE"], "requires": ["realAuth"]
+			"resources": ["locale": "de_DE"], "requires": ["realAuth"]
 		])
-		XCTAssertEqual(preparation.arguments, ["-mockSubscription", "subscribed", "-AppleLocale", "de_DE"])
+		XCTAssertEqual(preparation.arguments, ["-AppleLocale", "de_DE"])
 		XCTAssertEqual(preparation.requiredCapabilities, ["realAuth"])
 		XCTAssertNil(preparation.stage)
 		XCTAssertThrowsError(try project().prepareLaunch(["resources": ["appearance": "dim"]]))
@@ -625,8 +578,8 @@ final class MLBrowserHeadlessTests: XCTestCase {
 	}
 
 	func testPrepareLaunchStagesOnlyWhenTheBlockListsImages() throws {
-		let plain = try project().prepareLaunch(["mockSubscription": "subscribed"])
-		XCTAssertEqual(plain.arguments, ["-mockSubscription", "subscribed"])
+		let plain = try project().prepareLaunch([:])
+		XCTAssertEqual(plain.arguments, [])
 		XCTAssertNil(plain.stage, "nothing to stage: the container is not looked up")
 		XCTAssertThrowsError(try project().prepareLaunch(["appMoves": "off"]))
 

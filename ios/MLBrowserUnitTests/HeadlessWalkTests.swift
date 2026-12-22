@@ -10,19 +10,6 @@ import UIKit
 import XCTest
 @testable import ML_Browser
 
-/// The navigation map against the adapters: a real `MLBrowserHeadlessApplication`, built from
-/// isolated parts and driven in-process only through headless commands, walks the states the
-/// scenarios reach. At every state every live action must resolve to its catalog entry (no `problem`,
-/// and its effective outcomes within the entry's), nothing may lead off the map (`map`'s `undeclared`
-/// and `problems`), every action must land on one of its effective outcomes, staying included, and
-/// every move on the app's own must be a declared app move.
-///
-/// Isolation: in-memory Core Data, mock auth, the mock subscription and the ephemeral free-access
-/// anchor, a stub detector on a staged PNG, a stubbed Worker, and scratch directories for staged
-/// images, the findings sweep and the sync ledger. The walk never performs `save`: the screenshot
-/// store writes to the app's real Documents directory, which the parts do not redirect. `sign-in`
-/// is not walkable either: mock auth refuses the handler, so its outcomes are verified only by the
-/// sign-in scenario.
 @MainActor
 final class HeadlessWalkTests: XCTestCase {
 
@@ -72,10 +59,7 @@ final class HeadlessWalkTests: XCTestCase {
 	func test_theWalks_stayOnTheMap_andEveryRouteIsWalkedOrExplained() async throws {
 		let walks: [(name: String, walk: () async throws -> Set<HeadlessRoute>)] = [
 			("fresh", { try await self.walkAFreshInstall() }),
-			("signed-in", { try await self.walkASignedInAccount() }),
-			("wall", { try await self.walkTheWall() }),
-			("expiry", { try await self.walkAccessRunningOutUnderASheet() }),
-			("payments-off", { try await self.walkPaymentsOff() })
+			("signed-in", { try await self.walkASignedInAccount() })
 		]
 		var visited: Set<HeadlessRoute> = []
 		var stopped: [String] = []
@@ -123,23 +107,16 @@ final class HeadlessWalkTests: XCTestCase {
 		)
 	}
 
-	/// launching → gate → welcome (the free-access offer) → tour → consent → home → drawer → account
-	/// (anonymous) → drawer → findings → drawer → home → detect → save-finding → home.
 	private func walkAFreshInstall() async throws -> Set<HeadlessRoute> {
 		let walker = try await makeWalker(
 			name: "fresh",
 			auth: MockAuthProvider(outcome: .signedOut),
-			startFreeAccess: false,
 			answersConsent: false
 		)
 		try await walker.observe(expecting: .launching)
 
 		walker.ready.isReady = true
-		try await walker.settle(at: .gate)
-
-		walker.world.startFreeAccess()
-		let welcome = try await walker.settle(at: .welcome)
-		XCTAssertEqual(welcome.state.value(at: "/offer"), .string("freeAccess"), "[walk fresh]")
+		try await walker.settle(at: .welcome)
 
 		try await walker.perform("continue", arrivesAt: .tour)
 		try await walker.perform("skip", arrivesAt: .consent)
@@ -183,77 +160,12 @@ final class HeadlessWalkTests: XCTestCase {
 		return walker.visited
 	}
 
-	/// Payments on, no free-access window, not subscribed: launching → paywall; a subscription
-	/// arriving (Ask to Buy approved) → tour.
-	private func walkTheWall() async throws -> Set<HeadlessRoute> {
-		let walker = try await makeWalker(
-			name: "wall",
-			auth: MockAuthProvider(outcome: .signedOut),
-			isFreeAccessPeriodEnabled: false
-		)
-		try await walker.observe(expecting: .launching)
-		walker.ready.isReady = true
-		let paywall = try await walker.settle(at: .paywall)
-		XCTAssertTrue(paywall.actions.isEmpty, "[walk wall] the wall offers nothing")
-
-		walker.world.provider.simulateEntitlementChange(to: .subscribed)
-		try await walker.settle(at: .tour)
-		return walker.visited
-	}
-
-	/// The free-access window runs out while the account screen is up: the sheet stays above the
-	/// paywall laid over the app, closing it lands on the paywall, and a subscription then uncovers
-	/// the open menu.
-	private func walkAccessRunningOutUnderASheet() async throws -> Set<HeadlessRoute> {
-		let walker = try await makeWalker(name: "expiry", auth: MockAuthProvider(outcome: .signedOut))
-		try await walker.observe(expecting: .launching)
-		walker.ready.isReady = true
-		try await walker.settle(at: .welcome)
-		try await walker.perform("continue", arrivesAt: .tour)
-		try await walker.perform("skip", arrivesAt: .home)
-		try await walker.perform("open-drawer", arrivesAt: .drawer)
-		try await walker.perform("open-account", arrivesAt: .account)
-
-		let world = walker.world
-		world.clock.now = try XCTUnwrap(GateWorld.calendar.date(byAdding: .day, value: 16, to: world.clock.now))
-		world.foreground()
-		let ranOut = try await HeadlessWait.until(timeout: .seconds(10)) {
-			walker.application.currentDecision().display == .wallOverContent
-		}
-		XCTAssertTrue(ranOut, "[walk expiry] the window did not run out")
-		try await walker.observe(expecting: .account)
-
-		try await walker.perform("close", arrivesAt: .paywall)
-		world.provider.simulateEntitlementChange(to: .subscribed)
-		try await walker.settle(at: .drawer)
-		return walker.visited
-	}
-
-	/// Payments off: launching → welcome (the introduction) → tour → home.
-	private func walkPaymentsOff() async throws -> Set<HeadlessRoute> {
-		let walker = try await makeWalker(
-			name: "payments-off",
-			auth: MockAuthProvider(outcome: .signedOut),
-			isPaymentsEnabled: false
-		)
-		try await walker.observe(expecting: .launching)
-		walker.ready.isReady = true
-		let welcome = try await walker.settle(at: .welcome)
-		XCTAssertEqual(welcome.state.value(at: "/offer"), .string("introduction"), "[walk payments-off]")
-		try await walker.perform("continue", arrivesAt: .tour)
-		try await walker.perform("skip", arrivesAt: .home)
-		return walker.visited
-	}
-
 	// MARK: - Building a world
 
 	/// A real headless application on isolated parts, with a gate world built as the app builds it.
 	private func makeWalker(
 		name: String,
 		auth provider: MockAuthProvider,
-		isPaymentsEnabled: Bool = true,
-		isFreeAccessPeriodEnabled: Bool = true,
-		startFreeAccess: Bool = true,
 		answersConsent: Bool = true
 	) async throws -> Walker {
 		let root = scratch.appending(path: name, directoryHint: .isDirectory)
@@ -268,17 +180,21 @@ final class HeadlessWalkTests: XCTestCase {
 		let suiteName = "com.aiarcheology.ios.tests.headlessWalk.\(UUID().uuidString)"
 		let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
 		addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
-		let world = try await makeGateWorld(
-			defaults: defaults,
-			isPaymentsEnabled: isPaymentsEnabled,
-			isFreeAccessPeriodEnabled: isFreeAccessPeriodEnabled,
-			startFreeAccess: startFreeAccess,
-			answersConsent: answersConsent
+		let tour = TourState(defaults: defaults)
+		tour.migrateAndArmIfNeeded()
+		let settings = Settings()
+		settings.reset()
+		addTeardownBlock { @MainActor in settings.reset() }
+		let analytics = AnalyticsState(
+			settings: settings,
+			tracker: RecordingAnalyticsTracker(),
+			featureFlags: FeatureFlagsState(provider: StaticFeatureFlagProvider(overrides: [.isAnalyticsEnabled: true])),
+			isAccountIdentityEnabled: false
 		)
+		if answersConsent { analytics.chooseAnalytics(enabled: true) }
 
 		let dataController = DataController(inMemory: true)
 		await dataController.awaitStoreReady()
-		let settings = Settings()
 		let deep = DeepState(dataController: dataController)
 		deep.drivers.register(
 			driver: FixedObjectsDetecting(
@@ -298,7 +214,7 @@ final class HeadlessWalkTests: XCTestCase {
 		let repository = FindingRepository(dataController: dataController)
 		let findingsSync = FindingsSyncCoordinator(
 			authProvider: provider,
-			analytics: world.analytics,
+			analytics: analytics,
 			findingRepository: repository,
 			dataController: dataController,
 			transportFactory: { url in
@@ -320,17 +236,15 @@ final class HeadlessWalkTests: XCTestCase {
 
 		let ready = ReadyFlag()
 		let parts = HeadlessAppParts(
-			analytics: world.analytics,
+			analytics: analytics,
 			authState: authState,
 			chromeState: chromeState,
 			dataController: dataController,
 			deep: deep,
 			findingRepository: repository,
 			findingsSync: findingsSync,
-			freeAccess: world.freeAccess,
 			settings: settings,
-			subscriptionState: world.subscriptionState,
-			tour: world.tour,
+			tour: tour,
 			isReady: { ready.isReady },
 			usesRealAuth: false,
 			stagedNames: ["walk.png"],
@@ -346,7 +260,7 @@ final class HeadlessWalkTests: XCTestCase {
 		let application = MLBrowserHeadlessApplication(parts: parts, launchOptions: .object([:]), crashReporting: false)
 		XCTAssertEqual(application.headlessCapabilities, ["realAuth": false, "stagedImages": true])
 		backupConsentActionNames.formUnion(HeadlessBackupConsentScreen(findingsSync: parts.findingsSync).actions().map(\.name))
-		let walker = Walker(name: name, application: application, world: world, ready: ready)
+		let walker = Walker(name: name, application: application, ready: ready)
 		walkers.append(walker)
 		return walker
 	}
@@ -387,7 +301,6 @@ private final class Walker {
 	/// The walk's name, which every failure message starts with.
 	let name: String
 	let application: MLBrowserHeadlessApplication
-	let world: GateWorld
 	let ready: ReadyFlag
 	private let driver: InProcessDriver
 	private let map = HeadlessNavigationMap.declaration
@@ -402,10 +315,9 @@ private final class Walker {
 	/// Upper bound for the app to move on its own; the moves are immediate once their input changes.
 	private static let settleTimeout = 10.0
 
-	init(name: String, application: MLBrowserHeadlessApplication, world: GateWorld, ready: ReadyFlag) {
+	init(name: String, application: MLBrowserHeadlessApplication, ready: ReadyFlag) {
 		self.name = name
 		self.application = application
-		self.world = world
 		self.ready = ready
 		driver = InProcessDriver(session: HeadlessSession(application: application))
 	}

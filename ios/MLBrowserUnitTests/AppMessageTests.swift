@@ -57,10 +57,10 @@ final class AppMessageTests: XCTestCase {
 	/// nil dates/versions/url).
 	func testDecodeMessages_minimalElement_appliesDefaults() {
 		let json = """
-		[{ "id": "m", "title": "T", "body": "B", "surfaces": ["paywall"] }]
+		[{ "id": "m", "title": "T", "body": "B", "surfaces": ["inApp"] }]
 		"""
 		let message = decodeOne(json)
-		XCTAssertEqual(message.surfaces, [.paywall])
+		XCTAssertEqual(message.surfaces, [.inApp])
 		XCTAssertTrue(message.localized.isEmpty)
 		XCTAssertNil(message.style)
 		XCTAssertFalse(message.notify)

@@ -57,8 +57,7 @@ final class FeatureFlagUITests: UITestCase {
 	func testStaleHeadlessOptions_doNotStopAUILaunch() {
 		launch(additionalArguments: [
 			"-headlessFlag", "bogus",
-			"-headlessStagedImage", "../x",
-			"-headlessFreeAccessEndsIn", "1"
+			"-headlessStagedImage", "../x"
 		])
 		openDrawer()
 	}

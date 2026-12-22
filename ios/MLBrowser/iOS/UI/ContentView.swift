@@ -57,7 +57,6 @@ struct ContentView: View {
                 .environmentObject(appState.deep)
                 .environmentObject(appState.downloader)
                 .environmentObject(appState.settings)
-                .environmentObject(appState.subscriptionState)
 				.environmentObject(appState.analytics)
                 // Observed, not reached through `appState` (AIA-0536): a nested ObservableObject
                 // does not republish through its parent, so the drawer's sign-in row would go stale
@@ -135,8 +134,7 @@ struct ContentView: View {
         }
         // A shared finding link no longer presents here. It moved to the scene root in AIA-0657:
         // attached inside these gates, a link tapped by someone who had not yet dealt with the
-        // paywall, the welcome screen or the telemetry question was buffered and shown only after —
-        // so the visitor a shared link exists to attract met a wall and no finding. See
+        // Welcome or the telemetry question was buffered until both were dismissed. See
         // `MLBrowser.swift`, where it is applied outermost so it also sits above the screenshot
         // reporter and the message banner.
         .onAppear {
@@ -302,7 +300,7 @@ struct ContentView: View {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             // Not while onboarding still owes the user a turn (AIA-0567). This content is now
-            // mounted *underneath* the day-0 Welcome screen, where it never used to be — so without
+            // mounted *underneath* the Welcome screen, where it never used to be — so without
             // this guard detection would start behind a screen the user is still reading, and then
             // be stopped again by `TourState.start()`'s reset the moment they tapped Continue. The
             // user would see a detection run they never asked for, bracketed by nothing.
@@ -312,13 +310,7 @@ struct ContentView: View {
             appState.snap.delayedTimer = true
         }
 
-        // Onboarding tour (AIA-0333): bind the live drawer, and nothing else.
-        //
-        // This used to start the tour on the UI-test path. It cannot any more (AIA-0567): both the
-        // production and the UI-test arming decisions run in `AppState.initialize()`, and
-        // `SubscriptionGateView` starts what they armed. Starting here as well would race that —
-        // and starting here *instead* would be worse, since this runs after the gate's
-        // `onChange(initial: true)` handlers, so the tests would cover a path the app never takes.
+        // OnboardingView coordinates the first tour with Welcome.
         appState.tour.bind(drawer: drawer, chromeState: appState.chromeState, detectionState: appState.detectionState)
     }
 }

@@ -17,7 +17,7 @@ import SwiftUI
 /// map-capture step) renders only the bubble — no dim, no cutout — so the user's tap reaches the
 /// live app beneath.
 ///
-/// Deliberately **not** modal for VoiceOver, unlike the Welcome and paywall overlays (AIA-0988):
+/// Deliberately **not** modal for VoiceOver, unlike the Welcome overlay (AIA-0988):
 /// several steps are completed by acting on the live app beneath it — the map-capture step, the
 /// in-sheet Save, the drawer's model switch — so hiding that content would cut a VoiceOver user off
 /// from the very control the step asks for.

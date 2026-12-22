@@ -15,7 +15,7 @@ import ClerkKit
 import UIKit
 
 /// The app's **single composition root** (AIA-0385). Owns every shared service (Core Data,
-/// settings, snap/deep state, downloader, demo data, auth/subscription providers) and builds
+/// settings, snap/deep state, downloader, demo data, auth provider) and builds
 /// the fully-wired `AppState` via `makeAppState()`. Nothing outside bootstrap (the app entry points
 /// `MLBrowser` and the headless `MLBrowserHeadless`, plus the background-session
 /// `UIApplicationDelegate`) may touch `DependencyContainer.shared`;
@@ -181,107 +181,6 @@ class DependencyContainer {
         return ClerkAuthProvider()
     }()
 
-    // MARK: - Subscriptions (AIA-0343)
-
-    /// Whether the subscription layer uses the in-memory mock instead of StoreKit.
-    /// DEBUG-only and gated on test runs, mirroring `usesMockAuth`: UI tests and unit
-    /// tests must never touch StoreKit / the App Store. Headless mode opts in per launch
-    /// with `-mockSubscription` (AIA-0970). Release builds always use the real provider (the
-    /// mock is `#if DEBUG`, so it can never ship).
-    let usesMockSubscription: Bool = {
-        #if DEBUG
-        #if AIA_BACKEND_ENV_development
-        // Headless mode (AIA-0970): real StoreKit is the default. It reaches the sandbox and reads as not
-        // subscribed, and a subscribed install would need a real sandbox purchase (AIA-0976). A
-        // manual launch can still opt into the mock with `-mockSubscription`, which the handshake
-        // echoes; no committed scenario may. Read only in headless mode (AIA-0991): a UI launch never
-        // parses the headless options, so a stale one cannot stop it.
-        if AppEnvironment.isHeadlessMode, HeadlessLaunchOptions.current.mockSubscription != nil {
-            return true
-        }
-        #endif
-        return AppEnvironment.isRunningUITests
-            || AppEnvironment.isRunningUnderAnyTests
-        #else
-        return false
-        #endif
-    }()
-
-    lazy var subscriptionProvider: SubscriptionProviding = {
-        #if DEBUG
-        if self.usesMockSubscription {
-            return MockSubscriptionProvider.fromLaunchArguments()
-        }
-        #endif
-        return StoreKitSubscriptionProvider(
-            // Purchase tagging reads the *validated* auth context, never `Clerk.shared` directly
-            // (AIA-0536). The paywall-first gate order lets a purchase happen while auth is still
-            // checking, offline, or signed out, and a stale session must not tag one — so anything
-            // short of `.validated` yields no token and the purchase is simply untagged.
-            accountIdentifierSource: { [weak self] in
-                self?.taggingAuthState?.effectiveContext.validatedAccount
-            }
-        )
-    }()
-
-    /// Late-bound `AuthState` for purchase tagging.
-    ///
-    /// The subscription provider is constructed *before* the `AccountSession` that owns `AuthState`,
-    /// so the reference cannot be passed at init. Assigned once in `makeAppState()` and read only
-    /// when a purchase actually happens, long afterwards. Weak because `AppState` owns the session;
-    /// the container must not be what keeps it alive.
-    private weak var taggingAuthState: AuthState?
-
-    // MARK: - Free-access period (AIA-0556)
-
-    /// The durable half of the free-access anchor.
-    ///
-    /// Tests and previews get the ephemeral store, for a reason specific to this feature: the
-    /// Keychain item deliberately outlives app deletion, while `Settings.init()` wipes the UI-test
-    /// defaults suite on every launch and test runs reinstall rather than erase. A UI test that
-    /// granted a window would otherwise leave behind a durable anchor no later run could clear,
-    /// permanently poisoning every "fresh install" path on that simulator. `#if DEBUG` like
-    /// `authProvider`'s mock: the markers that select it are launch-controlled, so keeping the type
-    /// out of shipping binaries is what actually guarantees a Release build reaches the Keychain.
-    ///
-    /// Headless mode uses the Keychain (AIA-0976). Its fresh installs erase the device, and
-    /// `simctl erase` clears the item (measured on the iOS 27.0 simulator); the launcher also resets
-    /// the device's Keychain in case another runtime keeps it.
-    lazy var freeAccessDurableStore: FreeAccessAnchorDurableStore = {
-        #if DEBUG
-        if AppEnvironment.isRunningUITests
-            || AppEnvironment.isRunningUnderAnyTests
-            || AppEnvironment.isRunningInPreviews {
-            return EphemeralFreeAccessAnchorStore()
-        }
-        #endif
-        return KeychainFreeAccessAnchorService()
-    }()
-
-    lazy var freeAccessAnchorService: FreeAccessAnchorService = {
-        FreeAccessAnchorService(
-            // The store `Settings` actually resolved to, never `.standard`: under UI testing
-            // `Settings` moves to an ephemeral suite, and the fast half of the anchor has to land
-            // where the rest of the app is looking.
-            defaults: self.settings.persistenceStore,
-            durableStore: self.freeAccessDurableStore
-        )
-    }()
-
-    lazy var freeAccessState: FreeAccessState = {
-        FreeAccessState(
-            service: self.freeAccessAnchorService,
-            // Session-boundary capture like `isPaymentsEnabled` (AIA-0350), resolved through the
-            // launch mirror rather than the unsynced snapshot (AIA-0513). It gates granting only:
-            // a window already open is honoured to its natural expiry whatever the flag later says.
-            isFreeAccessPeriodEnabled: self.launchCapturedFlag(.isFreeAccessPeriodEnabled),
-            // The free-access funnel (AIA-0556). A grant and an expiry have no screen to report
-            // them from, so the state that decides both is what emits them.
-            analytics: self.analyticsState,
-            foregroundNotification: UIApplication.willEnterForegroundNotification
-        )
-    }()
-
     /// Remote feature flags (AIA-0350). Tests and previews never reach ConfigCat, and a
     /// missing/empty SDK key degrades to the compiled defaults rather than failing launch.
     ///
@@ -330,19 +229,8 @@ class DependencyContainer {
         // qualifies — so without this every unrelated UI test would stop at the consent gate.
         // Tests that mean to exercise the account-scoped path override it explicitly, and the
         // loop below lets any explicit value win.
-        //
-        // `isFreeAccessPeriodEnabled` is baselined off for the same reason (AIA-0556). It defaults
-        // *on*, so without this every test that launches `-mockSubscription notSubscribed` to reach
-        // the paywall would be handed a 14-day window and land in the app instead — the paywall
-        // suites would pass while asserting nothing. Free-access scenarios override it explicitly.
-        //
-        // `isPaymentsEnabled` is baselined *on* for the mirror-image reason (AIA-0955). It now
-        // defaults closed, and every paywall and subscription test in the suite was written against
-        // the payments surface being live. Free-mode scenarios override it to `false` explicitly.
         var overrides: [FeatureFlagKey: Bool] = [
-            .isCrossDeviceAnalyticsIdentityEnabled: false,
-            .isFreeAccessPeriodEnabled: false,
-            .isPaymentsEnabled: true
+            .isCrossDeviceAnalyticsIdentityEnabled: false
         ]
         guard let raw = UITestLaunchConfiguration.fromEnvironment?.featureFlagOverrides else { return overrides }
         for (key, value) in raw {
@@ -419,7 +307,7 @@ class DependencyContainer {
 			settings: self.settings,
 			tracker: self.analyticsTracker,
 			featureFlags: self.featureFlagsState,
-			// Session-boundary capture like `isPaymentsEnabled` (AIA-0350): this flag selects which
+			// The analytics identity mode is fixed for the session.
 			// consent model is in force, so a mid-session flip would move the goalposts under a
 			// user who has already answered. See `isAccountIdentityEnabledResolved` for why the
 			// value must come from the mirror rather than the snapshot.
@@ -496,7 +384,7 @@ class DependencyContainer {
 	}()
 
 	/// Keeps ConfigCat targeting in step with the signed-in identity (AIA-0115). Built in
-	/// `makeAppState()` — it observes the auth/subscription state that `AccountSession` owns —
+	/// `makeAppState()` — it observes the auth state that `AccountSession` owns —
 	/// and retained here.
 	private(set) var targetingCoordinator: TargetingCoordinator?
 
@@ -548,21 +436,7 @@ class DependencyContainer {
 			// time the web view (and so `browserState`) exists; nothing is forced here.
 			captureContext: { [weak browser] in browser?.browserState.captureContext }
 		)
-		// The payments flag is resolved once here, at the session boundary, and handed to
-		// the account session as a plain value (AIA-0350) — the app root must not swap
-		// under the user if a later poll flips it.
-		let account = AccountSession(
-			authProvider: authProvider,
-			subscriptionProvider: subscriptionProvider,
-			// AIA-0513: resolved through the launch mirror, not the live snapshot. Reading the
-			// snapshot here captured the compiled default on every launch, so the payments kill
-			// switch could never be turned off from the dashboard.
-			isPaymentsEnabled: launchCapturedFlag(.isPaymentsEnabled)
-		)
-		// Arm reply delivery (AIA-0115): the coordinator hooks messageCenterState on init and is
-		// retained by this container; nothing else references it.
-		// Late-bind purchase tagging now that `AuthState` exists (AIA-0536).
-		taggingAuthState = account.authState
+		let account = AccountSession(authProvider: authProvider)
 		// Account deletion must erase the cloud copy BEFORE Clerk deletes the user, or the session
 		// token that is the only way to reach that data goes with it (AIA-728).
 		//
@@ -584,16 +458,12 @@ class DependencyContainer {
 		// Arm notification scheduling (AIA-0115, S7): hooks messageCenterState's reevaluation
 		// observer on init so every visibility recompute reconciles scheduled notifications.
 		_ = messageNotificationCoordinator
-		// Arm identity-driven targeting (AIA-0115): auth/subscription transitions retarget
+		// Arm identity-driven targeting (AIA-0115): auth transitions retarget
 		// ConfigCat and re-run message visibility (interactive requires sign-in).
 		targetingCoordinator = TargetingCoordinator(
 			identity: { [weak self] in self?.messagingUserContext() ?? (nil, false) },
-			isSubscribed: { [subscriptionState = account.subscriptionState] in
-				subscriptionState.isSubscribed
-			},
 			authGateChanges: account.authState.$gate.eraseToAnyPublisher(),
 			accountChanges: account.authState.$accountIdentifier.eraseToAnyPublisher(),
-			subscriptionChanges: account.subscriptionState.$isSubscribed.eraseToAnyPublisher(),
 			provider: featureFlagProvider,
 			featureFlags: featureFlagsState,
 			messageCenter: messageCenterState
@@ -603,8 +473,7 @@ class DependencyContainer {
 		if isAccountIdentityEnabledResolved {
 			accountAnalyticsCoordinator = AccountAnalyticsCoordinator(
 				analytics: analyticsState,
-				authState: account.authState,
-				subscriptionState: account.subscriptionState
+				authState: account.authState
 			)
 		}
 		return AppState(
@@ -622,7 +491,6 @@ class DependencyContainer {
 			detection: detection,
 			browser: browser,
 			account: account,
-			freeAccess: freeAccessState,
 			featureFlags: featureFlagsState,
 			analytics: analyticsState,
 			reviewPrompt: reviewPromptCoordinator,

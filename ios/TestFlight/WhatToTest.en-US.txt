@@ -1,17 +1,9 @@
-Build: 1.0.12 — Onboarding, findings and model checks
+Build: 1.0.13 — Free access and onboarding
 
-ONBOARDING
+• On a fresh install, start offline. Continue from Welcome and skip the tour. If prompted, decline analytics. Check that you can open the browser and Settings without an account. Reconnect and confirm analytics stays off after relaunch.
+• Quit during the tour and reopen the app. The unfinished tour should resume without repeating Welcome. Complete or skip the tour and verify it stays dismissed after relaunch.
+• Update an existing installation with saved findings. If possible, include a device that previously used a trial or subscription. Check that your findings and images still open, even offline, and that Settings and Support contain no purchase controls.
+• Export test findings from Settings before removing any. Verify the archive and confirm export alone leaves the originals in place.
+• With a test account and a non-sensitive test image, check backup, sign out, and sign in again. Confirm the correct account and backup status appear.
 
-- On a fresh install, check that Welcome introduces the app without asking for payment or starting a trial. Continue, skip the tour and decline analytics. Confirm you reach the browser and analytics stays off in Settings after relaunch.
-- When updating an existing installation, confirm that your saved findings are still available and Welcome does not reappear.
-
-FINDINGS AND ACCOUNT
-
-- Save several findings in quick succession. Reopen the list and relaunch the app. Check that the order stays consistent and opening each item shows the right image and page.
-- With a test account and a non-sensitive test image, enable backup and check that a backed-up finding stays backed up after refreshing. Sign out and check that the account changes in Settings. Sign back in and check the same finding.
-
-MODEL LOADING
-
-- Switch between two available models, then run detection. Check that the chosen model loads, that detection works and that an earlier model's error does not appear for the new selection.
-
-Please include your device, OS version and the steps that led to any failure. Leave private page content, finding images and account details out of reports.
+Please report device, OS version and steps. Keep private pages, images and account details out of reports.

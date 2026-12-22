@@ -8,14 +8,6 @@
       "summary" : "The app is still launching; nothing to do but wait.",
       "transitions" : [
         {
-          "condition" : "ready while the free-access window is still being read",
-          "to" : "gate"
-        },
-        {
-          "condition" : "ready without access: payments on, not subscribed, no open window",
-          "to" : "paywall"
-        },
-        {
           "condition" : "ready and a Welcome screen is owed",
           "to" : "welcome"
         },
@@ -39,82 +31,12 @@
     },
     {
       "actions" : [
-
-      ],
-      "route" : "gate",
-      "summary" : "The root gate holds while the free-access window is being read.",
-      "transitions" : [
-        {
-          "condition" : "the window is closed and there is no subscription",
-          "to" : "paywall"
-        },
-        {
-          "condition" : "the window is open and its Welcome screen is owed",
-          "to" : "welcome"
-        },
-        {
-          "condition" : "access is granted, no Welcome screen owed, and the tour is armed",
-          "to" : "tour"
-        },
-        {
-          "condition" : "access is granted with the analytics question unanswered",
-          "to" : "consent"
-        },
-        {
-          "condition" : "access is granted with nothing owed",
-          "to" : "home"
-        },
-        {
-          "condition" : "a back-up question is pending and the analytics question is not on screen: it draws over the hold",
-          "to" : "backup-consent"
-        }
-      ]
-    },
-    {
-      "actions" : [
-
-      ],
-      "route" : "paywall",
-      "summary" : "The paywall; purchasing is not automatable, so it offers nothing.",
-      "transitions" : [
-        {
-          "condition" : "a subscription became active and the tour is armed",
-          "to" : "tour"
-        },
-        {
-          "condition" : "a subscription became active with the analytics question unanswered",
-          "to" : "consent"
-        },
-        {
-          "condition" : "a subscription became active, menu closed",
-          "to" : "home"
-        },
-        {
-          "condition" : "a subscription became active while the paywall covered the open menu",
-          "to" : "drawer"
-        },
-        {
-          "condition" : "a back-up question is raised while the analytics question is not on screen",
-          "to" : "backup-consent"
-        }
-      ]
-    },
-    {
-      "actions" : [
         {
           "name" : "continue",
           "outcomes" : [
             {
-              "condition" : "the tour is armed",
+              "condition" : "the introduction is dismissed",
               "to" : "tour"
-            },
-            {
-              "condition" : "no tour, and the analytics question is unanswered",
-              "to" : "consent"
-            },
-            {
-              "condition" : "nothing else is owed",
-              "to" : "home"
             }
           ],
           "parameters" : [
@@ -124,26 +46,12 @@
         }
       ],
       "route" : "welcome",
-      "summary" : "A Welcome screen: the free-access offer, or the payments-off introduction.",
+      "summary" : "The introduction to the onboarding tour.",
       "transitions" : [
         {
           "action" : "continue",
-          "condition" : "the tour is armed",
+          "condition" : "the introduction is dismissed",
           "to" : "tour"
-        },
-        {
-          "action" : "continue",
-          "condition" : "no tour, and the analytics question is unanswered",
-          "to" : "consent"
-        },
-        {
-          "action" : "continue",
-          "condition" : "nothing else is owed",
-          "to" : "home"
-        },
-        {
-          "condition" : "access ran out",
-          "to" : "paywall"
         },
         {
           "condition" : "a back-up question is pending: it draws over the Welcome screen",
@@ -183,10 +91,6 @@
           "action" : "skip",
           "condition" : "the analytics question is answered",
           "to" : "home"
-        },
-        {
-          "condition" : "access ran out",
-          "to" : "paywall"
         },
         {
           "condition" : "a back-up question is pending: it draws over the tour",
@@ -281,12 +185,8 @@
           "to" : "drawer"
         },
         {
-          "condition" : "a back-up question is raised over the held question, which does not hold it; or one is pending and the held question's scope resolved with nothing to ask, or access ran out",
+          "condition" : "a back-up question is raised over the held question, which does not hold it; or one is pending and the held question's scope resolved with nothing to ask",
           "to" : "backup-consent"
-        },
-        {
-          "condition" : "access ran out",
-          "to" : "paywall"
         }
       ]
     },
@@ -353,10 +253,6 @@
           "action" : "pick",
           "condition" : "a detect-image result is held",
           "to" : "save-finding"
-        },
-        {
-          "condition" : "access ran out mid-session",
-          "to" : "paywall"
         },
         {
           "condition" : "a sign-in from the sign-in offer: its account has not answered the analytics question",
@@ -463,10 +359,6 @@
           "to" : "account"
         },
         {
-          "condition" : "access ran out mid-session",
-          "to" : "paywall"
-        },
-        {
           "condition" : "a sign-in's account has not answered the analytics question",
           "to" : "consent"
         },
@@ -482,7 +374,7 @@
           "name" : "close",
           "outcomes" : [
             {
-              "condition" : "no question is pending and access remains",
+              "condition" : "no question is pending",
               "to" : "drawer"
             },
             {
@@ -492,10 +384,6 @@
             {
               "condition" : "the analytics question appeared while the sheet was up",
               "to" : "consent"
-            },
-            {
-              "condition" : "access ran out while the sheet was up",
-              "to" : "paywall"
             },
             {
               "condition" : "the sign-in offer, menu closed",
@@ -525,10 +413,6 @@
             {
               "condition" : "signed in from the sign-in offer with the question answered (not exercised by a scenario)",
               "to" : "home"
-            },
-            {
-              "condition" : "access ran out while the account screen was up: signing in closes it onto the wall (verified only by the sign-in scenario)",
-              "to" : "paywall"
             }
           ],
           "parameters" : [
@@ -551,12 +435,8 @@
           "name" : "sign-out",
           "outcomes" : [
             {
-              "condition" : "access remains",
+              "condition" : "always",
               "to" : "drawer"
-            },
-            {
-              "condition" : "access ran out while the sheet was up",
-              "to" : "paywall"
             }
           ],
           "parameters" : [
@@ -599,7 +479,7 @@
       "transitions" : [
         {
           "action" : "close",
-          "condition" : "no question is pending and access remains",
+          "condition" : "no question is pending",
           "to" : "drawer"
         },
         {
@@ -611,11 +491,6 @@
           "action" : "close",
           "condition" : "the analytics question appeared while the sheet was up",
           "to" : "consent"
-        },
-        {
-          "action" : "close",
-          "condition" : "access ran out while the sheet was up",
-          "to" : "paywall"
         },
         {
           "action" : "close",
@@ -643,19 +518,9 @@
           "to" : "home"
         },
         {
-          "action" : "sign-in",
-          "condition" : "access ran out while the account screen was up: signing in closes it onto the wall (verified only by the sign-in scenario)",
-          "to" : "paywall"
-        },
-        {
           "action" : "sign-out",
-          "condition" : "access remains",
+          "condition" : "always",
           "to" : "drawer"
-        },
-        {
-          "action" : "sign-out",
-          "condition" : "access ran out while the sheet was up",
-          "to" : "paywall"
         }
       ]
     },
@@ -665,7 +530,7 @@
           "name" : "save",
           "outcomes" : [
             {
-              "condition" : "no question is pending and access remains",
+              "condition" : "no question is pending",
               "to" : "home"
             },
             {
@@ -675,10 +540,6 @@
             {
               "condition" : "the analytics question appeared while the sheet was up",
               "to" : "consent"
-            },
-            {
-              "condition" : "access ran out while the sheet was up",
-              "to" : "paywall"
             },
             {
               "condition" : "the first signed-out save offers sign-in",
@@ -705,7 +566,7 @@
           "name" : "cancel",
           "outcomes" : [
             {
-              "condition" : "no question is pending and access remains",
+              "condition" : "no question is pending",
               "to" : "home"
             },
             {
@@ -715,10 +576,6 @@
             {
               "condition" : "the analytics question appeared while the sheet was up",
               "to" : "consent"
-            },
-            {
-              "condition" : "access ran out while the sheet was up",
-              "to" : "paywall"
             }
           ],
           "parameters" : [
@@ -732,7 +589,7 @@
       "transitions" : [
         {
           "action" : "save",
-          "condition" : "no question is pending and access remains",
+          "condition" : "no question is pending",
           "to" : "home"
         },
         {
@@ -744,11 +601,6 @@
           "action" : "save",
           "condition" : "the analytics question appeared while the sheet was up",
           "to" : "consent"
-        },
-        {
-          "action" : "save",
-          "condition" : "access ran out while the sheet was up",
-          "to" : "paywall"
         },
         {
           "action" : "save",
@@ -757,7 +609,7 @@
         },
         {
           "action" : "cancel",
-          "condition" : "no question is pending and access remains",
+          "condition" : "no question is pending",
           "to" : "home"
         },
         {
@@ -769,11 +621,6 @@
           "action" : "cancel",
           "condition" : "the analytics question appeared while the sheet was up",
           "to" : "consent"
-        },
-        {
-          "action" : "cancel",
-          "condition" : "access ran out while the sheet was up",
-          "to" : "paywall"
         }
       ]
     },
@@ -783,7 +630,7 @@
           "name" : "close",
           "outcomes" : [
             {
-              "condition" : "no question is pending and access remains",
+              "condition" : "no question is pending",
               "to" : "drawer"
             },
             {
@@ -793,10 +640,6 @@
             {
               "condition" : "the analytics question appeared while the sheet was up",
               "to" : "consent"
-            },
-            {
-              "condition" : "access ran out while the sheet was up",
-              "to" : "paywall"
             }
           ],
           "parameters" : [
@@ -851,7 +694,7 @@
       "transitions" : [
         {
           "action" : "close",
-          "condition" : "no question is pending and access remains",
+          "condition" : "no question is pending",
           "to" : "drawer"
         },
         {
@@ -863,11 +706,6 @@
           "action" : "close",
           "condition" : "the analytics question appeared while the sheet was up",
           "to" : "consent"
-        },
-        {
-          "action" : "close",
-          "condition" : "access ran out while the sheet was up",
-          "to" : "paywall"
         }
       ]
     },
@@ -883,14 +721,6 @@
             {
               "condition" : "the question covered the open menu",
               "to" : "drawer"
-            },
-            {
-              "condition" : "the question covered the paywall",
-              "to" : "paywall"
-            },
-            {
-              "condition" : "the question covered the root gate's hold",
-              "to" : "gate"
             },
             {
               "condition" : "the question covered a Welcome screen",
@@ -920,14 +750,6 @@
             {
               "condition" : "the question covered the open menu",
               "to" : "drawer"
-            },
-            {
-              "condition" : "the question covered the paywall",
-              "to" : "paywall"
-            },
-            {
-              "condition" : "the question covered the root gate's hold",
-              "to" : "gate"
             },
             {
               "condition" : "the question covered a Welcome screen",
@@ -963,16 +785,6 @@
         },
         {
           "action" : "accept",
-          "condition" : "the question covered the paywall",
-          "to" : "paywall"
-        },
-        {
-          "action" : "accept",
-          "condition" : "the question covered the root gate's hold",
-          "to" : "gate"
-        },
-        {
-          "action" : "accept",
           "condition" : "the question covered a Welcome screen",
           "to" : "welcome"
         },
@@ -998,16 +810,6 @@
         },
         {
           "action" : "decline",
-          "condition" : "the question covered the paywall",
-          "to" : "paywall"
-        },
-        {
-          "action" : "decline",
-          "condition" : "the question covered the root gate's hold",
-          "to" : "gate"
-        },
-        {
-          "action" : "decline",
           "condition" : "the question covered a Welcome screen",
           "to" : "welcome"
         },
@@ -1022,12 +824,8 @@
           "to" : "consent"
         },
         {
-          "condition" : "access returned while the question covered the wall, and the analytics question is unanswered",
+          "condition" : "the analytics question becomes visible",
           "to" : "consent"
-        },
-        {
-          "condition" : "the gate lifted to the paywall over the app, whose analytics question holds it",
-          "to" : "paywall"
         }
       ]
     }

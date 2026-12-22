@@ -44,12 +44,6 @@ struct LaunchConfig: Encodable {
 	var analyticsScenario: AnalyticsScenario?
 	/// Raw JSON for the `appMessages` remote setting (AIA-0115). `nil` = no messages.
 	var appMessagesJSON: String?
-	/// Seed the free-access window as granted this many days ago (AIA-0556). `nil` = no anchor,
-	/// i.e. a genuine first install. Every UI-test launch wipes its own storage, so this is the
-	/// only way to reach the expired wall.
-	var freeAccessAnchorAgeDays: Int?
-	/// Seed that anchor with its day-0 screen not yet shown (AIA-0955). `nil` = shown.
-	var freeAccessDay0Unshown: Bool?
 	/// A shared-finding link delivered at launch, as if tapped (AIA-0835).
 	var sharedLinkURL: String?
 
@@ -60,10 +54,6 @@ struct LaunchConfig: Encodable {
 	/// Use the real Clerk provider (development instance, `+clerk_test` addresses) instead of the
 	/// mock (AIA-0984). `nil` = mock. The app traps without a `pk_` key or off development.
 	var usesRealAuth: Bool?
-	/// Seed a free-access window ending this many seconds (30...3600) after launch, day-0 screen
-	/// shown, so it expires mid-session (AIA-0984). `nil` = no anchor. The app traps when it is set
-	/// with `freeAccessAnchorAgeDays` or `freeAccessDay0Unshown`.
-	var freeAccessEndsInSeconds: Int?
 }
 
 // MARK: - Accessibility identifiers
@@ -157,7 +147,6 @@ enum AID {
 	static let settingsHistoryLimit = "_AIA:TextField.SettingsHistoryLimit"
 	static let settingsHistory = "_AIA:NavigationLink.SettingsHistory"
 	static let settingsAbout = "_AIA:NavigationLink.SettingsAbout"
-	static let settingsSubscription = "_AIA:NavigationLink.SettingsSubscription"
 	static let settingsReset = "_AIA:NavigationLink.SettingsReset"
 	static let settingsReplayOnboarding = "_AIA:Button.SettingsReplayOnboarding"
 	static let settingsDeleteCache = "_AIA:Button.SettingsDeleteCache"
@@ -199,30 +188,8 @@ enum AID {
 	static let analyticsChoiceEnable = "_AIA:Button.AnalyticsChoiceEnable"
 	static let analyticsChoiceNotNow = "_AIA:Button.AnalyticsChoiceNotNow"
 
-	// Subscription paywall (AIA-0343)
-	static let paywallContent = "_AIA:View.PaywallContent"
-	static let paywallSubscribe = "_AIA:Button.PaywallSubscribe"
-	static let paywallRestore = "_AIA:Button.PaywallRestore"
-	static let paywallDismiss = "_AIA:Button.PaywallDismiss"
-	static let paywallPrivacyPolicy = "_AIA:Button.PaywallPrivacyPolicy"
-	static let paywallSignIn = "_AIA:Button.PaywallSignIn"
-	static let paywallSignOut = "_AIA:Button.PaywallSignOut"
-	static let paywallDeleteAccount = "_AIA:Button.PaywallDeleteAccount"
-	static let paywallDeleteAccountConfirm = "_AIA:Button.PaywallDeleteAccountConfirm"
-	static let paywallDeleteAccountManage = "_AIA:Button.PaywallDeleteAccountManage"
-	static let paywallDeleteAccountExportFindings = "_AIA:Button.PaywallDeleteAccountExportFindings"
-
-	// Free-access window (AIA-0556). Since AIA-0567 split the screens, the only informational
-	// presentation is the Welcome screen below — the paywall is the hard wall and the Settings sheet.
-	static let settingsUpgrade = "_AIA:Button.SettingsUpgrade"
-
-	// Welcome screen (AIA-0567) — the zero-pressure day-0 screen. It carries no Subscribe and no
-	// Restore, so `welcomeContinue` alone distinguishes it from either paywall presentation.
 	static let welcomeContent = "_AIA:View.WelcomeContent"
 	static let welcomeContinue = "_AIA:Button.WelcomeContinue"
-	static let welcomeHeadline = "_AIA:Label.WelcomeHeadline"
-	static let welcomePriceNote = "_AIA:Label.WelcomePriceNote"
-	static let welcomeTerms = "_AIA:Label.WelcomeTerms"
 	static let welcomeIntroBody = "_AIA:Label.WelcomeIntroBody"
 
 	// App Messages (AIA-0115). The banner container, its title, and the informational dismiss carry
@@ -282,8 +249,6 @@ class UITestCase: XCTestCase {
 	func launch(
 		_ config: LaunchConfig = LaunchConfig(),
 		mockAuthGate: String? = nil,
-		mockSubscription: String? = nil,
-		mockSubscriptionLapsesInBackground: Bool = false,
 		mockAccountID: String? = nil,
 		additionalArguments: [String] = []
 	) -> XCUIApplication {
@@ -298,16 +263,6 @@ class UITestCase: XCTestCase {
 		// Default (nil) resolves to `.ready`, so existing tests bypass the gate.
 		if let mockAuthGate {
 			app.launchArguments += ["-mockAuthGate", mockAuthGate]
-		}
-		// AIA-0343: drive the subscription gate's DEBUG mock. Default (nil) resolves to
-		// `.subscribed`, so existing tests pass straight through the whole-app gate.
-		if let mockSubscription {
-			app.launchArguments += ["-mockSubscription", mockSubscription]
-		}
-		// AIA-0988: the mock's entitlement is lost when the app is backgrounded, so the gate's
-		// foreground re-check lays the paywall over the app (`.wallOverContent`).
-		if mockSubscriptionLapsesInBackground {
-			app.launchArguments += ["-mockSubscriptionLapsesInBackground"]
 		}
 		// AIA-0437: choose which account the mock auth provider reports, so a test can drive the
 		// account-scoped analytics choice across a switch. Default (nil) keeps the mock's own

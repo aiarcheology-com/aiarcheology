@@ -321,7 +321,7 @@ final class TourStateTests: XCTestCase {
 		XCTAssertFalse(tour.isPendingOrRunning)
 	}
 
-	// MARK: - Payments-off introduction receipt (AIA-0955)
+	// MARK: - Welcome introduction receipt (AIA-0955)
 
 	func testArm_owesTheIntroduction_untilItIsShown() {
 		let tour = TourState(steps: scriptedSteps(count: 1), defaults: defaults)
@@ -356,7 +356,31 @@ final class TourStateTests: XCTestCase {
 		XCTAssertFalse(returning.isIntroductionOwed, "A seen tour owes no introduction")
 	}
 
-	// MARK: - Priced Welcome recorded before the receipt existed (AIA-1036)
+	func test_interruptedWelcomeResumesTourWithoutRepeatingIntroduction() {
+		let first = TourState(steps: scriptedSteps(count: 2), defaults: defaults)
+		first.migrateAndArmIfNeeded()
+		first.beginOnboarding()
+		first.beginOnboarding()
+		XCTAssertTrue(first.isShowingIntroduction)
+		XCTAssertTrue(first.isPendingOrRunning)
+		XCTAssertFalse(first.isActive)
+
+		let next = TourState(steps: scriptedSteps(count: 2), defaults: defaults)
+		next.migrateAndArmIfNeeded()
+		next.beginOnboarding()
+		XCTAssertFalse(next.isShowingIntroduction)
+		XCTAssertTrue(next.isActive)
+	}
+
+	func test_legacyKeychainReceiptSurvivesStaleDefaults() {
+		defaults.set(Data(#"{"day0Shown":false}"#.utf8), forKey: "freeAccessAnchor")
+		let tour = TourState(steps: scriptedSteps(count: 2), defaults: defaults)
+		tour.migrateAndArmIfNeeded()
+		tour.adoptLegacyIntroductionIfNeeded { Data(#"{"day0Shown":true}"#.utf8) }
+		tour.beginOnboarding()
+		XCTAssertTrue(tour.isActive)
+		XCTAssertFalse(tour.isShowingIntroduction)
+	}
 
 	func testAdoptEarlierWelcomeReceipt_pricedWelcomeMetBefore109_isNotIntroducedAgain() {
 		// The upgrade from 1.0.7/1.0.8: the priced Welcome was shown (only `day0Shown` recorded), the
@@ -365,7 +389,11 @@ final class TourStateTests: XCTestCase {
 		XCTAssertTrue(upgraded.migrateAndArmIfNeeded(), "precondition: the unfinished tour is owed again")
 		XCTAssertTrue(upgraded.isIntroductionOwed, "precondition: no receipt before 1.0.9")
 
-		upgraded.adoptEarlierWelcomeReceipt(dayZeroWelcomeShown: true)
+		defaults.set(Data(#"{"day0Shown":true,"expiresAt":0}"#.utf8), forKey: "freeAccessAnchor")
+		upgraded.adoptLegacyIntroductionIfNeeded { XCTFail("Already stored locally"); return nil }
+		upgraded.beginOnboarding()
+		XCTAssertTrue(upgraded.isActive)
+		XCTAssertFalse(upgraded.isShowingIntroduction)
 		XCTAssertFalse(upgraded.isIntroductionOwed, "A user who met the priced Welcome was introduced again")
 
 		let relaunched = TourState(steps: scriptedSteps(count: 2), defaults: defaults)
@@ -376,14 +404,15 @@ final class TourStateTests: XCTestCase {
 	func testAdoptEarlierWelcomeReceipt_noWelcomeEverShown_stillOwesTheIntroduction() {
 		let tour = TourState(steps: scriptedSteps(count: 1), defaults: defaults)
 		tour.migrateAndArmIfNeeded()
-		tour.adoptEarlierWelcomeReceipt(dayZeroWelcomeShown: false)
+		defaults.set(Data("malformed".utf8), forKey: "freeAccessAnchor")
+		tour.adoptLegacyIntroductionIfNeeded { Data(#"{"day0Shown":false}"#.utf8) }
 		XCTAssertTrue(tour.isIntroductionOwed, "A user who never saw a Welcome must still be introduced")
 		XCTAssertNil(defaults.object(forKey: TourState.introductionShownKey))
 	}
 
 	func testAdoptEarlierWelcomeReceipt_withNoArmedTour_writesNothing() {
 		let tour = TourState(steps: scriptedSteps(count: 1), defaults: defaults)
-		tour.adoptEarlierWelcomeReceipt(dayZeroWelcomeShown: true)
+		tour.adoptLegacyIntroductionIfNeeded { XCTFail("No tour owed"); return nil }
 		XCTAssertNil(
 			defaults.object(forKey: TourState.introductionShownKey),
 			"A returning install's defaults must be left untouched"

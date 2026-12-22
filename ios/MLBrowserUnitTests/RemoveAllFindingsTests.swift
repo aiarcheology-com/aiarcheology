@@ -126,38 +126,12 @@ final class RemoveAllFindingsTests: XCTestCase {
 		XCTAssertTrue(sut.allFindingSnapshots().isEmpty, "no snapshots after removal")
 	}
 
-	// MARK: - Export after entitlement loss
-
-	/// AIA-0451's original lockout is superseded by the paywall export added in AIA-0556.
-	/// Exercise that export against saved rows after the entitlement callback revokes access.
-	/// This covers state, persistence and archive contents; it does not drive the share-sheet UI.
-	func test_entitlementRevocation_preservesFindingsAndAllowsPaywallExport() async throws {
-		let provider = MockSubscriptionProvider(outcome: .subscribed)
-		let subscription = SubscriptionState(provider: provider, isPaymentsEnabled: true)
-		await subscription.start()
-		XCTAssertTrue(subscription.isSubscribed)
-
+	func test_exportPreservesSavedFindingsAndOriginalImages() async throws {
 		let fileA = try seedFinding(title: "Finding A")
 		defer { FindingScreenshotStore.delete(filename: fileA) }
 		let fileB = try seedFinding(title: "Finding B")
 		defer { FindingScreenshotStore.delete(filename: fileB) }
 		let before = sut.allFindingSnapshots().sorted { $0.title < $1.title }
-
-		provider.simulateEntitlementChange(to: .notSubscribed)
-		XCTAssertFalse(subscription.isSubscribed)
-		XCTAssertNil(subscription.currentTransactionID)
-		for hasShownContent in [false, true] {
-			XCTAssertEqual(
-				RootGateDisplay.resolve(
-					isPaymentsSurfaceEnabled: subscription.isPaymentsSurfaceEnabled,
-					isSubscribed: subscription.isSubscribed,
-					freeAccess: .closed,
-					hasEverShownContent: hasShownContent
-				),
-				hasShownContent ? .wallOverContent : .wall
-			)
-		}
-		XCTAssertTrue(sut.hasAnyFinding(), "the paywall must still discover the saved findings")
 
 		let zip = try await FindingsEscapeHatch.makeShareableZip(from: sut)
 		defer { try? FileManager.default.removeItem(at: zip) }

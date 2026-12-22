@@ -8,9 +8,7 @@
 import Combine
 import Foundation
 
-/// Recomputes the ConfigCat targeting user on every auth-gate transition, every change of the
-/// published account, *and* every subscription-entitlement change (they move independently), then
-/// forces the two updates the SDK does not deliver by itself:
+/// Updates targeting on changes to the auth gate or account. Two updates need explicit triggers.
 ///
 /// 1. `FeatureFlagsState.refresh()` — `setDefaultUser` fires no change hook, and the state
 ///    republishes only on an actual value change, so targeted config is re-fetched explicitly.
@@ -41,11 +39,21 @@ final class TargetingCoordinator {
 
 	struct Context: Codable, Equatable {
 		let id: String
-		let custom: [String: String]
+		// Decode just the current attributes, even from a context saved by an older build.
+		struct Attributes: Codable, Equatable {
+			let appVersion: String
+			let platform: String
+			let locale: String
+
+			var values: [String: String] {
+				["appVersion": appVersion, "platform": platform, "locale": locale]
+			}
+		}
+
+		let custom: Attributes
 	}
 
 	private let identity: @MainActor () -> (userID: String?, isSignedIn: Bool)
-	private let isSubscribed: @MainActor () -> Bool
 	private let provider: FeatureFlagProviding
 	private let featureFlags: FeatureFlagsState
 	private let messageCenter: MessageCenterState
@@ -75,10 +83,8 @@ final class TargetingCoordinator {
 
 	init(
 		identity: @escaping @MainActor () -> (userID: String?, isSignedIn: Bool),
-		isSubscribed: @escaping @MainActor () -> Bool,
 		authGateChanges: AnyPublisher<AuthGate, Never>,
 		accountChanges: AnyPublisher<String?, Never>,
-		subscriptionChanges: AnyPublisher<Bool, Never>,
 		provider: FeatureFlagProviding,
 		featureFlags: FeatureFlagsState,
 		messageCenter: MessageCenterState,
@@ -87,7 +93,6 @@ final class TargetingCoordinator {
 		localeIdentifier: String = Locale.current.identifier
 	) {
 		self.identity = identity
-		self.isSubscribed = isSubscribed
 		self.provider = provider
 		self.featureFlags = featureFlags
 		self.messageCenter = messageCenter
@@ -95,7 +100,7 @@ final class TargetingCoordinator {
 		self.appVersion = appVersion
 		self.localeIdentifier = localeIdentifier
 
-		// All three publishers are `@Published` projections, which emit on willSet from the main
+		// Both publishers are `@Published` projections, which emit on willSet from the main
 		// actor; `assumeIsolated` mirrors MessageCenterState's foreground observer (AGENTS §4).
 		// The sinks use only the emitted value (see ``Vouched``), never a re-read.
 		authGateChanges
@@ -110,20 +115,21 @@ final class TargetingCoordinator {
 			}
 			.store(in: &observations)
 		accountChanges
-			.removeDuplicates()
+			// A repeated nil can mean a different backend account appeared while
+			// still offline. Recheck it against the first persisted user.
+			.removeDuplicates(by: { $0 != nil && $0 == $1 })
 			.dropFirst()
 			.sink { [weak self] account in
 				MainActor.assumeIsolated {
 					guard let self else { return }
-					self.vouched = .authState(account)
+					if let account {
+						self.vouched = .authState(account)
+					} else if case .authState = self.vouched {
+						self.vouched = .authState(nil)
+					}
 					self.recompute()
 				}
 			}
-			.store(in: &observations)
-		subscriptionChanges
-			.removeDuplicates()
-			.dropFirst()
-			.sink { [weak self] _ in MainActor.assumeIsolated { self?.recompute() } }
 			.store(in: &observations)
 
 		// Seed once: a relaunch with a live session must target immediately, not wait for the
@@ -148,19 +154,17 @@ final class TargetingCoordinator {
 
 	private func recompute() {
 		if let userID = targetableUser() {
-			let context = Context(id: userID, custom: [
-				"appVersion": appVersion,
-				"platform": "iOS",
-				"locale": localeIdentifier,
-				"subscribed": isSubscribed() ? "true" : "false"
-			])
-			provider.setUser(id: context.id, custom: context.custom)
+			let context = Context(
+				id: userID,
+				custom: .init(appVersion: appVersion, platform: "iOS", locale: localeIdentifier)
+			)
+			provider.setUser(id: context.id, custom: context.custom.values)
 			if let data = try? JSONEncoder().encode(context) {
 				defaults.set(data, forKey: Self.contextDefaultsKey)
 			}
 			// The Clerk id stays out of the log line; presence + attributes tell the whole story.
 			LoggingPolicy.debug(
-				"App messages: targeting user set (subscribed=\(context.custom["subscribed"] ?? "?"))",
+				"App messages: targeting user set",
 				logger: .state
 			)
 		} else {

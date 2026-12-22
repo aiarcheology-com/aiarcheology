@@ -2,12 +2,7 @@
 //  AppMessagesUITests.swift
 //  MLBrowserUITests
 //
-//  AIA-0115: remote in-app messaging surfaces. Drives deterministic message payloads through
-//  the launch config's `appMessagesJSON` (served by `StaticFeatureFlagProvider` under UI tests)
-//  and the mock auth / subscription gates, so every surface — login, paywall, in-app, About,
-//  Settings — and the seen/replied persistence can be asserted with no ConfigCat, Clerk, or
-//  StoreKit involved.
-//
+//   Exercise message surfaces with deterministic auth and local payloads.
 
 import XCTest
 
@@ -33,20 +28,18 @@ final class AppMessagesUITests: UITestCase {
 		[{"id":"\(infoInAppID)","title":"Welcome aboard","body":"Thanks for installing.","surfaces":["inApp"]}]
 		"""
 	}
-	/// Interactive message with yes/no buttons on `paywall` + `inApp`.
-	private var interactivePaywallInApp: String {
+	private var interactiveInApp: String {
 		"""
-		[{"id":"\(interactiveID)","title":"Enjoying the app?","body":"Tell us what you think.","surfaces":["paywall","inApp"],"buttons":[{"id":"yes","label":"Yes"},{"id":"no","label":"No"}]}]
+		[{"id":"\(interactiveID)","title":"Enjoying the app?","body":"Tell us what you think.","surfaces":["inApp"],"buttons":[{"id":"yes","label":"Yes"},{"id":"no","label":"No"}]}]
 		"""
 	}
-	/// Info message on `login` — display-only over the sign-in screen.
+	/// Legacy login-only payloads have no mounted banner.
 	private var infoLogin: String {
 		"""
 		[{"id":"info-login-\(runToken)","title":"Welcome back","body":"Sign in to continue.","surfaces":["login"]}]
 		"""
 	}
-	/// Interactive message targeting `login` (and `inApp`). Interactive messages are hidden on the
-	/// pre-auth login surface, so this must never render a banner there.
+	/// A mixed payload still requires sign-in for interactive buttons on `inApp`.
 	private var interactiveLogin: String {
 		"""
 		[{"id":"interactive-login-\(runToken)","title":"Rate us","body":"Please rate the app.","surfaces":["login","inApp"],"buttons":[{"id":"ok","label":"OK"}]}]
@@ -99,33 +92,16 @@ final class AppMessagesUITests: UITestCase {
 		assertExists(AID.appMessageBanner, false)
 	}
 
-	/// **Removed by AIA-0536: there is no login surface to render on.**
-	///
-	/// `.signedOut` used to be a whole root screen, so a banner could sit on it and `.login` was a
-	/// resolvable surface. Sign-in is a transient sheet now — a signed-out user is looking at the
-	/// paywall or at the app — so `MessageSurfaceResolver` never returns `.login` and a message
-	/// targeting it is undeliverable. This asserts the consequence rather than leaving it as a
-	/// silently-missing case: a signed-out entitled user sees the app, and a login-targeted message
-	/// produces no banner anywhere.
+	/// Login is a contextual sheet. A login-only message must not appear over the browser.
 	func test_loginTargetedMessage_isUndeliverableAfterTheCutOver() {
-		launch(messagingConfig(infoLogin), mockAuthGate: "signedOut", mockSubscription: "subscribed")
+		launch(messagingConfig(infoLogin), mockAuthGate: "signedOut")
 		assertExists(AID.cpu, true)
 		assertExists(AID.authSignIn, false)
 		assertExists(AID.appMessageBanner, false)
 	}
 
-	/// A message targeting `paywall` renders over the paywall root.
-	func test_paywall_surface_showsMessage() {
-		launch(messagingConfig(interactivePaywallInApp), mockAuthGate: "ready", mockSubscription: "notSubscribed")
-		assertExists(AID.paywallSignOut, true)      // paywall-as-root proof (see SubscriptionGateUITests)
-		assertExists(AID.appMessageBanner, true)
-		assertExists(AID.appMessageTitle, true)
-	}
-
-	/// An interactive message renders its reply buttons; replying dismisses the banner and the reply
-	/// persists across a relaunch with the same config (local replied mark + NoOp writer).
 	func test_interactive_buttonsRenderAndReplyDismisses() {
-		let config = messagingConfig(interactivePaywallInApp)
+		let config = messagingConfig(interactiveInApp)
 		launch(config)
 
 		assertExists(AID.cpu, true)
@@ -162,7 +138,7 @@ final class AppMessagesUITests: UITestCase {
 	/// the surface it applies on has changed. A signed-out user now reaches the app itself, so this
 	/// checks the `.inApp` surface rather than a sign-in screen that no longer exists.
 	func test_signedOut_interactiveHiddenInApp() {
-		launch(messagingConfig(interactiveLogin), mockAuthGate: "signedOut", mockSubscription: "subscribed")
+		launch(messagingConfig(interactiveLogin), mockAuthGate: "signedOut")
 		assertExists(AID.cpu, true)
 		assertExists(AID.appMessageBanner, false)
 	}

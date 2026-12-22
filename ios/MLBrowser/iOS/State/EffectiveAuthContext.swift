@@ -72,16 +72,7 @@ extension EffectiveAuthContext {
 		return true
 	}
 
-	/// The account this context has actually validated, or `nil` for every context that has not.
-	///
-	/// `nil` for ``anonymous`` (nobody), ``indeterminate`` (not known yet), **and ``suspended(_:)``**
-	/// — whose retained identifier is precisely the one thing this must not return, because it was
-	/// not freshly validated.
-	///
-	/// Two consumers, one requirement: analytics attribution within a transition, and StoreKit
-	/// purchase tagging (AIA-0536). Both need "an account proven right now", and for both a session
-	/// we could not verify has to read as no account at all — a stale Clerk session must never tag a
-	/// purchase.
+	/// Only a currently validated account can receive a sign-in event.
 	var validatedAccount: String? {
 		if case let .validated(account) = self { return account }
 		return nil

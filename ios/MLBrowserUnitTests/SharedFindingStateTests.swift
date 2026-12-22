@@ -55,7 +55,7 @@ final class SharedFindingStateTests: XCTestCase {
 	}
 
 	/// A foreign URL arriving while a link is pending must not disturb it — sign-in can happen
-	/// while a shared finding is waiting behind the paywall.
+	/// while a shared finding is waiting during onboarding.
 	func test_handle_foreignURLDoesNotClearAPendingFinding() throws {
 		let sut = SharedFindingState()
 		sut.handle(try url(validLink))
@@ -156,7 +156,7 @@ final class SharedFindingStateTests: XCTestCase {
 	/// The behaviour this type exists for, and the reason it does not copy
 	/// `MessageCenterState`'s notification-tap buffer: that one arms a timeout and drops the
 	/// buffered id once a snapshot arrives without it. A link tapped by someone who then spends
-	/// several minutes behind the paywall must still be there when they get through.
+	/// several minutes during onboarding must still be there when they get through.
 	///
 	/// Written as a mutation test rather than a timing one: nothing but `dismiss` or a replacement
 	/// may clear `pending`, so exercising every other entry point must leave it standing.
@@ -202,7 +202,7 @@ final class SharedFindingStateTests: XCTestCase {
 
 	/// `SharedFindingView.openPage` does not touch the web view directly — it latches
 	/// `AppChromeState.pageToOpen`, which `WebScreen` drains. That indirection is what lets a link
-	/// tapped behind the paywall land on its page after the gate resolves: `WebScreen` is not mounted
+	/// tapped during onboarding land on its page after the gate resolves: `WebScreen` is not mounted
 	/// yet, so nothing consumes the value until it is.
 	///
 	/// This pins the hazard on the *other* side of that route, which was live on `develop` before

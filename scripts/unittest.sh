@@ -168,10 +168,7 @@ echo ""
 # until AIA-0598. Do not put them back: keychain access is granted through entitlements
 # (`application-identifier`, `keychain-access-groups`), those entitlements are embedded by the
 # codesign step, and an unsigned binary therefore belongs to no keychain access group. Every
-# keychain test then fails with errSecMissingEntitlement (-34018) — 20 of them in
-# FreeAccessAnchorServiceTests (AIA-0556) — which also fails the deliver.sh preflight sweep and
-# makes a TestFlight upload impossible. Simulator builds sign ad-hoc ("Sign to Run Locally") and
-# need no developer certificate, so nothing is gained by skipping it.
+# keychain test then fails with errSecMissingEntitlement (-34018). Keep ad-hoc signing enabled.
 #
 # Environment variables:
 #   SPM_CACHE_PATH: Specify SPM package cache location (for CI)

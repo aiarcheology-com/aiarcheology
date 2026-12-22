@@ -9,19 +9,14 @@ import Foundation
 
 /// Owns the one thing a shared link produces: a finding to put on screen.
 ///
-/// The app's root is a stack of gates — subscription, then analytics consent — and a link can
-/// arrive at any point in it, including before any of them has resolved. So the payload is
-/// *buffered* here and the presenting surface drains it when it is ready, rather than the URL
-/// handler trying to present anything itself.
-///
+/// Buffer incoming links until the browser is mounted, including during onboarding.
 /// ## Held for the session, never quietly dropped
 /// This deliberately does **not** copy ``MessageCenterState``'s notification-tap buffer, which
 /// arms a timeout and discards the buffered id once a refreshed snapshot arrives without it. That
 /// is right for a message id, which is a *reference* into content that may legitimately no longer
 /// exist. A shared finding is not a reference — the payload is the content, complete and
 /// self-describing, and nothing external has to resolve for it to be showable. Copying the
-/// backstop would mean a link tapped by someone still behind the paywall is silently thrown away
-/// while they subscribe, with no error and nothing to retry.
+/// backstop could silently discard a link while a user is still on the Welcome screen.
 ///
 /// So a pending link survives until one of exactly two things happens: the user dismisses it, or a
 /// newer link replaces it.

@@ -23,9 +23,7 @@ struct HeadlessAppParts {
 	let deep: DeepState
 	let findingRepository: FindingRepository
 	let findingsSync: FindingsSyncCoordinator
-	let freeAccess: FreeAccessState
 	let settings: Settings
-	let subscriptionState: SubscriptionState
 	let tour: TourState
 	/// Whether the app finished launching: `AppState.isReady`, read live.
 	let isReady: @MainActor () -> Bool
@@ -51,9 +49,7 @@ extension HeadlessAppParts {
 			deep: appState.deep,
 			findingRepository: appState.findingRepository,
 			findingsSync: appState.findingsSync,
-			freeAccess: appState.freeAccess,
 			settings: appState.settings,
-			subscriptionState: appState.subscriptionState,
 			tour: appState.tour,
 			isReady: { [unowned appState] in appState.isReady },
 			usesRealAuth: appState.usesRealAuth,

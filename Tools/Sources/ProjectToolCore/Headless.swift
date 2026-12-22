@@ -178,11 +178,9 @@ public struct HeadlessLaunchPlan: Equatable {
 /// stage.
 ///
 /// ```json
-/// { "mockSubscription": "subscribed", "flags": { "isPaymentsEnabled": true }, "freeAccessEndsIn": 90, "stage": ["ios/Fixtures/site.png"] }
+/// { "flags": { "isAnalyticsEnabled": true }, "stage": ["ios/Fixtures/site.png"] }
 /// ```
 ///
-/// `freeAccessEndsIn` (whole seconds) gives a fresh install a free-access window that ends that long
-/// after launch (AIA-0984); an install that already holds one keeps it.
 ///
 /// Strict, like the scenario format: an unknown key, a non-boolean flag or an unusable image is an
 /// error, not a silently ignored option.
@@ -194,21 +192,17 @@ public enum HeadlessLaunchArguments {
 
 	/// ProjectTool does not link the app. A package test compares these names to FeatureFlagKey.
 	static let flagNames: Set<String> = [
-		"isModelCatalogEnabled", "isPaymentsEnabled", "isAnalyticsEnabled", "isSupportReportingEnabled",
+		"isModelCatalogEnabled", "isAnalyticsEnabled", "isSupportReportingEnabled",
 		"isRatingPromptEnabled", "isAppMessagingEnabled", "isCrossDeviceAnalyticsIdentityEnabled",
-		"isFreeAccessPeriodEnabled", "isDetailedApplicationLogEnabled", "isFindingShareLinkEnabled"
+		"isDetailedApplicationLogEnabled", "isFindingShareLinkEnabled"
 	]
-
-	/// The seconds `freeAccessEndsIn` accepts: the app's `FreeAccessExpirySeed.allowedSeconds`, which
-	/// traps on anything else, restated because the tool does not link the app.
-	public static let freeAccessEndsInSeconds = 30...3600
 
 	/// - Parameter repositoryRoot: what `stage` paths are relative to, and must stay inside.
 	public static func make(from options: JSONValue, repositoryRoot: URL) throws -> HeadlessLaunchPlan {
 		guard let members = options.objectValue else {
 			throw Invalid(description: "launch options must be an object")
 		}
-		let unknown = Set(members.keys).subtracting(["mockSubscription", "mockAuthGate", "flags", "freeAccessEndsIn", "stage"])
+		let unknown = Set(members.keys).subtracting(["mockAuthGate", "flags", "stage"])
 		guard unknown.isEmpty else {
 			throw Invalid(description: "unknown launch option(s): \(unknown.sorted().joined(separator: ", "))")
 		}
@@ -226,12 +220,6 @@ public enum HeadlessLaunchArguments {
 				}
 				arguments += ["-headlessFlag", "\(key)=\(value)"]
 			}
-		}
-		if let endsIn = members["freeAccessEndsIn"] {
-			guard let seconds = endsIn.intValue, freeAccessEndsInSeconds.contains(seconds) else {
-				throw Invalid(description: "freeAccessEndsIn must be whole seconds within \(freeAccessEndsInSeconds), got \(endsIn.jsonString)")
-			}
-			arguments += ["-headlessFreeAccessEndsIn", String(seconds)]
 		}
 		var stagedImages: [StagedImage] = []
 		if let stage = members["stage"] {
@@ -258,12 +246,6 @@ public enum HeadlessLaunchArguments {
 
 	private static func mockArguments(_ members: [String: JSONValue]) throws -> [String] {
 		var arguments: [String] = []
-		if let mock = members["mockSubscription"] {
-			guard let outcome = mock.stringValue, ["subscribed", "notSubscribed"].contains(outcome) else {
-				throw Invalid(description: "mockSubscription must be \"subscribed\" or \"notSubscribed\"")
-			}
-			arguments += ["-mockSubscription", outcome]
-		}
 		// Only the credential-free Debug fallback reads this argument. It cannot select the
 		// provider or sign a user in. A Clerk build still has to meet the scenario's precondition.
 		if let gate = members["mockAuthGate"] {
@@ -395,9 +377,6 @@ public struct MLBrowserHeadless: HeadlessProject {
 
 	public var upOptions: [HeadlessUpOption] {
 		[
-			HeadlessUpOption("mock-subscription", help: "subscribed or notSubscribed (StoreKit is inert under simctl).") { launch, value in
-				launch["mockSubscription"] = .string(value)
-			},
 			HeadlessUpOption("flag", help: "Pin a feature flag, key=true|false", repeatable: true) { launch, value in
 				let parts = value.split(separator: "=", maxSplits: 1).map(String.init)
 				guard parts.count == 2, let pin = Bool(parts[1]) else {
@@ -406,12 +385,6 @@ public struct MLBrowserHeadless: HeadlessProject {
 				var flags = launch["flags"]?.objectValue ?? [:]
 				flags[parts[0]] = .bool(pin)
 				launch["flags"] = .object(flags)
-			},
-			HeadlessUpOption("free-access-ends-in", help: "On a fresh install, end free access this many seconds (30...3600) after launch.") { launch, value in
-				guard let seconds = Int(value) else {
-					throw HeadlessUsageError("--free-access-ends-in expects whole seconds, got '\(value)'")
-				}
-				launch["freeAccessEndsIn"] = JSONValue(seconds)
 			},
 			// As a scenario's `stage`, so it gets the same validation and staging.
 			HeadlessUpOption("image", help: "Stage a .png/.jpg/.jpeg from the repository, path relative to its root, in the app's container", repeatable: true) { launch, value in

@@ -5,9 +5,8 @@ What is still owed before a version can be submitted, per release.
 **Scope:** the things a build alone cannot settle — App Store Connect metadata, human-eye checks, and
 decisions. Engineering work lives in issues; this file is the gate in front of the submit button.
 
-**How to use it:** work top-down. An item is ticked only when someone has *done the thing*, not when
-the code looks right — see the note at the end of the 1.0.7 section for why that distinction earned
-its own paragraph.
+Work through the checks in order. Record the date, build and observed result before marking
+a check complete. Leave manual or external checks open until verified on the relevant surface.
 
 ---
 
@@ -108,7 +107,7 @@ broken feature.** That is the trade this file exists to catch.
       The gate as first written named one finding (`user_3IcffP4r…`, backed up 2026-08-31 04:10
       UTC) and asked whether the client would re-send it after `0003` cleared the row. **That
       subject no longer exists.** The account was deleted on production while testing
-      delete-from-paywall; `purgeCloudData()` calls `removeEverything()` on that account's ledger
+      account deletion; `purgeCloudData()` calls `removeEverything()` on that account's ledger
       before the Clerk user goes, and `user_state` now carries its fence (`deleting: 1`). The
       account was re-created and is `user_3IjKB…` — a new id, hence a new
       empty ledger.
@@ -165,27 +164,22 @@ broken feature.** That is the trade this file exists to catch.
       delete ordering is untouched, but a failed deletion now shows one of three stage-specific
       messages that the pass never saw. What was accepted here is the behaviour, not that copy.
 
-## 1.0.9
+## 1.0.9 and later — free app follow-up
 
-- [ ] **Switch payments off after release (AIA-0955).** 1.0.9 compiles `isPaymentsEnabled` as
-      `false` but ships with production ConfigCat still `true`. Until the switch, a fresh install's
-      first launch is free (neutral Welcome → tour → consent), and from the second launch it is
-      1.0.8's payments-on experience, including the priced Welcome screen for its new free-access
-      window. Upgrades keep their mirrored value. Once 1.0.9 is live:
-      1. Set production ConfigCat `isPaymentsEnabled` to `false`. It applies on each device's next
-         launch after a sync. **1.0.8 clients read it too**, with 1.0.8's older payments-off path:
-         no paywall, but Settings still shows a "Subscription — Free Beta" row, the deletion dialog
-         keeps its billing sentence, and a window whose day-0 screen was never shown can still
-         raise the priced Welcome. Only 1.0.9 suppresses these.
-      2. Remove the subscription from sale in App Store Connect. Per Apple this stops sign-ups
-         **and renewals**, and the Paid Apps Agreement requires full content to eligible
-         subscribers through their current period — the app is free, so that holds.
-      3. On the shipped build, verify both: fresh install → neutral Welcome → tour → consent, no
-         price anywhere; relaunch after the sync → no paywall, no Settings Subscription section.
-         Use a device that has never shown the priced Welcome: the free-access window survives
-         deleting the app, and from 1.0.10 a device that has shown it goes straight to the tour
-         (AIA-1036).
-      Not ticked from a code read; record the dates and evidence here.
+- [ ] **Follow up on the free-app transition in [#957](https://github.com/aiarcheology-com/aiarcheology/issues/957).**
+      The owner reported the switch on 2026-10-08. Keep older builds free using the
+      [existing remote settings](FEATUREFLAGS.md#compatibility-with-older-installs).
+      Verify fresh install, relaunch after sync, and upgrade from a previous access window
+      on shipped devices. Record build numbers and observed onboarding, Settings, support
+      categories and account deletion copy. In App Store Connect, check Subscriptions →
+      `com.aiarcheology.premium.monthly` → Availability. Keep that legacy subscription
+      removed from sale and the free app available.
+- [ ] Check the actual store description, screenshots and review notes for all locales.
+      Remove instructions for buying or managing a subscription. Preserve working reviewer
+      access to account-backed features. Track publication and manual evidence separately.
+- [ ] Compare the [hosted policy](https://aiarcheology.com/privacy-policy/) with the bundled
+      policy after publication. Run `python3 scripts/privacy_policy_hosted.py --check` for
+      source consistency. This command cannot verify the live site.
 
 - [x] **Disable the old Sentry client key — owner-confirmed 2026-10-24.** The DSN that reached
       public commit `2d0d3638` (removed in `8738cc7e`) was rotated during AIA-0898. The owner
@@ -198,111 +192,8 @@ broken feature.** That is the trade this file exists to catch.
       retirement record does not independently verify 1Password, Xcode Cloud, or shipped-binary
       key delivery. See [.github/SECURITY.md](../.github/SECURITY.md).
 
-## 1.0.8
+## Earlier submissions
 
-**Verified read-only against App Store Connect, 2026-09-01.** The version exists
-(`f4830f7a-7d5d-47f4-ba3b-fd7a345700a5`, created 2026-08-19) and sits in `PREPARE_FOR_SUBMISSION`.
-
-**1.0.7 shipped** — submitted 2026-08-14, now `READY_FOR_DISTRIBUTION` — so the subscription half of
-the 1.0.7 list below is done and its ASC state carries forward: `com.aiarcheology.premium.monthly`
-is **APPROVED**, its review screenshot is attached (`assetDeliveryState: COMPLETE`), and the version
-review notes carry the demo credentials, the free-access window in both presentations, and the
-sandbox-badge caveat. Items 1–6 need no further work for 1.0.8.
-
-Two fields are empty, and each blocks submission on its own:
-
-- [ ] **A build is attached to the version.** `GET /v1/appStoreVersions/{1.0.8}/build` returns
-      `null`. Build 1004 is on TestFlight but has not been selected on the version.
-- [ ] **"What's New" is written.** `en-GB` is the only version localization and its `whatsNew` is
-      empty.
-
-One thing to look at rather than fix: the review notes say the paywall is reachable from
-"Settings > Subscription", where item 4 below asks for "Settings → ML Browser → Subscription".
-
-## 1.0.7
-
-**Shipped 2026-08-14.** Kept as the record of what that submission owed.
-
-**Build under test: 981** — uploaded to TestFlight 2026-08-13 from `release/1.0.7-2026-08-13`, cut
-from `develop` at `53e3e419`. Carries #612, #616 and #618.
-
-Verified green on that commit: harmonize exit 0 · 1855 unit tests, 0 failures · 89 UI tests,
-1 skipped, 0 failures. The delivery lane re-ran the whole sweep before archiving, so it is green
-twice.
-
-### 1. Required before submission
-
-| # | Item | Where | Ref |
-|---|------|-------|-----|
-| 1 | **Demo account for App Review** | ASC → App Review Information | #544, #452 |
-| 2 | **IAP review screenshot** — capture without the sandbox badge (`.underConstructionBadge(isActive: false)` locally, or any production-channel build) | ASC → Subscription → Review Information | #544 |
-| 3 | **Review notes describe the free-access window** — both presentations: the day-0 Welcome screen and the wall after 14 days | ASC → App Review Information | #544 |
-| 4 | **Review notes give the right path to the paywall** — it is now **Settings → ML Browser → Subscription**. It moved out of the Account section in #618; notes written before that send a reviewer to the wrong place | ASC | #618 |
-| 5 | **Subscription reaches _Ready to Submit_** | ASC | #544 |
-| 6 | **Attach the subscription to the app version and submit together** — it cannot ship standalone | ASC | #544 |
-
-Guideline 2.1 makes item 1 non-negotiable: the app *contains* a login, so a demo account is required
-even though sign-in gates nothing.
-
-### 2. Verify by eye on build 981
-
-No automated run can settle these. That is the point of the list, not an apology for it.
-
-| # | Item | Why it needs a human |
-|---|------|----------------------|
-| 7 | Paywall disclosures legible at an accessibility Dynamic Type size, **on iPhone and iPad**, nothing truncated | Layout under type scaling is invisible to XCUITest |
-| 8 | **Privacy Policy** opens and renders — light *and* dark | It rendered blank until #618. See the note below |
-| 9 | **Terms of Use** opens Apple's standard EULA | Schedule 2 §3.8(b) asks whether the link is *functional*, not whether it exists |
-| 10 | Both legal links read as links, not grey captions | Contrast fix in #618: blue + underlined. System blue is ≈4.0:1, still marginally under WCAG AA at `.caption2` |
-| 11 | **Dismiss** appears on the paywall opened from Settings, and is **absent** on the hard wall | The wall must stay a wall; mutation-tested, but worth seeing once |
-| 12 | Three-button delete-account dialog does not scroll Cancel out of reach at large type / RTL | #618 added a third action |
-
-### 3. Was unconfirmed — both settled 2026-09-01
-
-| # | Item | Settled |
-|---|------|---------|
-| 13 | **ASC Privacy Policy URL** = `https://aiarcheology.com/privacy-policy/` | **Confirmed 2026-09-01.** `GET /v1/appInfos/{id}/appInfoLocalizations` returns exactly this URL, on the single locale. #544 had it unticked — #584's point again: unticked ≠ undone |
-| 14 | **License Agreement** = Apple's standard EULA — the custom-EULA field must be **empty**, matching what the app links | **Confirmed 2026-09-01.** `GET /v1/apps/{id}/endUserLicenseAgreement` returns HTTP 200 with `data: null` — no custom agreement, so the standard EULA applies |
-
-These are **App Store Connect metadata fields**, not the in-app links. The in-app links are items 8
-and 9 and are a different requirement.
-
-### 4. Decisions
-
-| # | Item | State | Ref |
-|---|------|-------|-----|
-| 15 | **Family Sharing** — irreversible once enabled; shipped config says `false` | Deferred by the owner | #534 |
-
-### 5. Not gates — recorded so they are not re-raised
-
-| # | Item | Why it is not a gate |
-|---|------|----------------------|
-| 16 | **Gewerbeanmeldung** | Neither Apple nor App Review has any mechanism to ask. It is a tax/trade-law matter about *receiving the income*, downstream of shipping, and the owner has chosen to handle it later. Route it to a Steuerberater, not to this file |
-| 17 | ConfigCat `isRefundRequestEnabled` | Deleted 2026-08-13. Note: testers on **older** builds will see the refund row reappear — those binaries still carry the flag and fall back to its compiled default `true`. Not a regression |
-| 18 | **#584** Manage Subscription does nothing on Mac | Already fixed by `178b520a` (host guard + URL fallback) and shipping in 981. **The issue is still open and should be closed** |
-
-### Closed during this pass
-
-#455 (in-app refund removed) · #458 (3.1.2 disclosures) · #530 (cross-Apple-Account double charge,
-closed **by-design** — the defect is real until a backend exists) · #533 (account deletion does not
-stop billing) · #617 (paywall had no way out).
-
-Deferred to after the release: #614 (name the production gate for behaviour, not provenance),
-#615 (give the account a purpose — findings sync; design it together with server-side entitlement).
-
-### Why item 8 has a paragraph of its own
-
-Every box in #458 was ticked — including *"The Privacy Policy link is functional."* It was not. The
-link opened a **blank sheet**, and had done since long before that issue was written.
-
-It was ticked from reading the code: the link is present, wired to a sheet, pointing at a bundled
-document. All true, and all irrelevant. The conversion worked (measured: 14 308 characters); the view
-then replaced every attribute in the string with a SwiftUI `Color` stored under a UIKit key, so the
-document was laid out and drawn in nothing.
-
-**A UI test cannot see that.** XCUITest walks the accessibility tree, not pixels, so the text was
-fully present to a test and absent to a human — confirmed by reverting the renderer and watching a
-naive assertion pass.
-
-That is the whole reason section 2 exists. An item there is ticked when a person has looked at it on
-a device, and at no other time.
+The 1.0.7 and 1.0.8 submission records are in Git history. Their purchase setup and review
+instructions are retired. For new submissions verify optional sign-in, review account access,
+data deletion, privacy links, and the current screenshots on all supported device families.

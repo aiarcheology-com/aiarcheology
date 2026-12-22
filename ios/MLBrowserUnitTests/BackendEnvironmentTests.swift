@@ -13,7 +13,7 @@ final class BackendEnvironmentTests: XCTestCase {
     /// The unit suite compiles against the app module in Debug. If this fails, a target-level
     /// `SWIFT_ACTIVE_COMPILATION_CONDITIONS` was written without `$(inherited)` and `DEBUG` has
     /// been dropped from the app module — which also removes `MockAuthProvider` and silently
-    /// flips `DataController` and StoreKit sandbox detection, while compiling clean.
+    /// flips `DataController`, while compiling clean.
     func test_debugFlagSurvivesTheCompilationConditionChange() {
         XCTAssertTrue(AppEnvironment.isDebugConfiguration)
     }

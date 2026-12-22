@@ -5,8 +5,6 @@
     "a": {
       "launch": {
         "flags": {
-          "isPaymentsEnabled": true,
-          "isFreeAccessPeriodEnabled": true,
           "isAnalyticsEnabled": true,
           "isCrossDeviceAnalyticsIdentityEnabled": false
         },
@@ -17,7 +15,7 @@
     }
   },
   "steps": [
-    { "name": "a fresh install opens on the free-access Welcome screen",
+    { "name": "a fresh install opens on the Welcome screen",
       "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" }, { "equals": { "pointer": "/context/auth/signedIn", "value": false } } ] },
     { "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
     { "name": "skip the tour", "perform": { "action": "skip" }, "expect": [ { "route": "consent" } ] },

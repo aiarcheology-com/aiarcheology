@@ -5,8 +5,6 @@
     "a": {
       "launch": {
         "flags": {
-          "isPaymentsEnabled": true,
-          "isFreeAccessPeriodEnabled": true,
           "isAnalyticsEnabled": true,
           "isCrossDeviceAnalyticsIdentityEnabled": false
         },
@@ -16,8 +14,6 @@
     "b": {
       "launch": {
         "flags": {
-          "isPaymentsEnabled": true,
-          "isFreeAccessPeriodEnabled": true,
           "isAnalyticsEnabled": true,
           "isCrossDeviceAnalyticsIdentityEnabled": false
         }
@@ -28,12 +24,12 @@
     { "on": "a", "name": "a launches on real auth with the fixture staged (no account analytics question: cross-device identity pinned off)",
       "wait": { "condition": "ready", "timeout": 120 },
       "expect": [
-        { "route": "welcome" }, { "equals": { "pointer": "/state/offer", "value": "freeAccess" } },
+        { "route": "welcome" },
         { "equals": { "pointer": "/context/backendEnvironment", "value": "development" } },
         { "equals": { "pointer": "/context/auth/usesRealAuth", "value": true } },
         { "equals": { "pointer": "/context/launchOptions/stagedImages/0", "value": "terrain_iphone.png" } }
       ] },
-    { "on": "a", "name": "continue past the free-access Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
+    { "on": "a", "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
     { "on": "a", "perform": { "action": "skip" }, "expect": [ { "route": "consent" } ] },
     { "on": "a", "perform": { "action": "deny" }, "expect": [ { "route": "home" }, { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] },
     { "on": "a", "name": "a opens the menu; the first model is a bundled demo detector", "goto": "drawer",
@@ -65,8 +61,8 @@
       "expect": [ { "exists": "/result/id" }, { "route": "home" } ] },
     { "on": "a", "name": "the ledger says it is backed up",
       "wait": { "condition": "backed-up", "arguments": { "id": "${finding}" }, "timeout": 60 } },
-    { "on": "b", "name": "b is a fresh install", "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" }, { "equals": { "pointer": "/state/offer", "value": "freeAccess" } } ] },
-    { "on": "b", "name": "continue past the free-access Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
+    { "on": "b", "name": "b is a fresh install", "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" } ] },
+    { "on": "b", "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
     { "on": "b", "perform": { "action": "skip" } },
     { "on": "b", "perform": { "action": "deny" }, "expect": [ { "route": "home" }, { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] },
     { "on": "b", "goto": "drawer" },

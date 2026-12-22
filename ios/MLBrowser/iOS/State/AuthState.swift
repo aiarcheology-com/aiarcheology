@@ -10,16 +10,11 @@ import OSLog
 
 /// Who is signed in, as a state machine (AIA-0340).
 ///
-/// It was the launch gate until AIA-0536 — every state below used to decide which root screen the
-/// app rendered, and `AuthGateView` was the view that did it. **None of them gate anything now**:
-/// entitlement and the free-access window decide access, and this only tells the rest of the app
-/// who it is talking to (analytics consent scope, purchase tagging, which account controls to
-/// offer). Read a state here as a fact, never as a permission.
+/// Session state determines account controls, backup and analytics consent scope. Browsing is always available.
 ///
 /// Flow: `checkingSession` resolves into exactly one of the terminal states.
 /// - `signedOut`: no valid session (never signed in, signed out, revoked, or banned).
-/// - `offline`: validation could not reach the server. It no longer fails closed — an entitled
-///   user in airplane mode reaches the app, which is the lockout AIA-0536 exists to have fixed.
+/// - `offline`: the backend could not validate the session. Browsing remains available.
 ///   Not terminal since AIA-0757: it is re-evaluated when a network path comes back, because the
 ///   gate is read as fact (`SettingsView`'s back-up section is gated on the identifier `.offline`
 ///   leaves unset on a cold offline launch) and a stale one takes a working control away.
@@ -148,9 +143,7 @@ protocol AuthProviding {
 /// network comes back, so that a Dashboard ban/revocation takes effect within one refresh and a
 /// `.offline` gate cannot outlive the outage that caused it.
 ///
-/// Drives no root screen since AIA-0536 — see ``AuthGate``. It is still evaluated at launch
-/// because the answer is needed the moment the app has to attribute a purchase or pick a consent
-/// scope, not because anything is waiting on it to render.
+/// The active account determines the analytics consent scope.
 @MainActor
 final class AuthState: ObservableObject {
     /// The current gate. Nothing branches on this to pick a root screen any more (AIA-0536) —
@@ -258,10 +251,7 @@ final class AuthState: ObservableObject {
     /// monitoring underneath tests that assert exact validation counts.
     private let connectivity: ConnectivityMonitoring?
 
-    /// Claimed **synchronously**, before `start()`'s first suspension. `.task { start() }` mounts once
-    /// per *scene*, not once per app, and this app can run several iPad scenes over one `AppState`
-    /// (the same hazard `FreeAccessState` records). Two scenes racing into `start()` would otherwise
-    /// both reach `NWPathMonitor.start(queue:)`, which traps on an already-started monitor.
+    /// Guard before suspension because starting NWPathMonitor twice traps.
     private var didStartConnectivityMonitor = false
 
     /// The single outstanding "try again shortly" after a refresh that landed `.offline`.

@@ -11,10 +11,7 @@ import ClerkKitUI
 
 /// The sign-in surface, as a **presentable sheet** rather than a root screen.
 ///
-/// Under the paywall-first gate order (AIA-0536) signing in is never a precondition for using the
-/// app — entitlement is. So this is offered contextually from four places: the paywall (a signed-out
-/// lapsed subscriber must be able to reach account recovery and deletion without buying first), the
-/// drawer, Settings, and once after a finding is saved.
+/// Sign-in is available from the drawer and Settings and offered once after saving a finding.
 ///
 /// The dev/prod instance picker the old root screen had is gone from shipping builds: the backend
 /// is fixed at build time (AIA-0791). A Debug build still offers it — see the `#if DEBUG` block.

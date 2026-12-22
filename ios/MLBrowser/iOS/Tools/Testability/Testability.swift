@@ -113,51 +113,7 @@ extension TestabilityIdentification {
 		case settingsSignIn
 		case drawerSignIn
 		case drawerAccount
-		// Paywall / subscriptions (AIA-0343)
-		/// Settings → Account → Subscription, while payments are on and nothing is owned. The row
-		/// used to be inert; it opens the paywall from AIA-0556 on, which is the only place a
-		/// free-window user can subscribe without waiting to be walled.
-		case settingsUpgrade
-		case paywallSubscribe
-		/// The two choices in the free-days confirmation alert (AIA-0623), shown when Subscribe is
-		/// tapped while an app-managed window is still open. Identified rather than matched by text
-		/// so a future test does not depend on localized copy.
-		///
-		/// **Neither identifier is proven to work, for two independent reasons.** No automated test
-		/// can reach them today: the mock subscription provider exposes no `Product`, so the button
-		/// that raises the alert is never rendered under UI testing. And SwiftUI bridges alert
-		/// actions to `UIAlertController`, which is not documented to carry a button's
-		/// accessibility identifier across — check the AX inspector before writing a test that
-		/// depends on either of these rather than assuming they are hooks.
-		case paywallKeepFreeAccess
-		case paywallSubscribeAnyway
-		case paywallRestore
-		/// Closes the paywall when it is an *offer* rather than a wall (AIA-0616) — present only
-		/// when `isDeadEnd` is false, i.e. never on the root gate.
-		case paywallDismiss
-		/// The Privacy Policy link in the paywall's legal footer. Schedule 2 §3.8(b) requires it to
-		/// be *functional*, which is why a test taps it and checks the sheet has content (AIA-0616).
-		case paywallPrivacyPolicy
-		/// Manage Subscription offered from the delete-account confirmation (AIA-0528), so the
-		/// warning that billing continues comes with a way to act on it. A `Button`, not a `Link`:
-		/// a confirmation dialog omits any action whose label is not `Text`.
-		case paywallDeleteAccountManage
-		case paywallSignIn
-		case paywallSignOut
-		/// Delete Account on the root paywall — the other half of the Apple 5.1.1(v) escape, so a
-		/// test can drive it without depending on localized button text.
-		case paywallDeleteAccount
-		/// The destructive action inside the delete-account confirmation dialog. It shares its
-		/// label with the button that opens it, so a test cannot tell them apart by text alone.
-		case paywallDeleteAccountConfirm
-		/// Export First… offered inside the delete-account confirmation when this device still
-		/// holds saved findings (AIA-0779). Absent when there is nothing to export, so its absence
-		/// is itself the assertion that the action is conditional.
-		case paywallDeleteAccountExportFindings
-		/// The Settings-side delete path added for App Review 5.1.1(v) (AIA-0891): the destructive
-		/// button on ``DeleteAccountView``, the Manage Subscription escape beside its confirmation,
-		/// and the confirmation's own destructive action — which shares its label with the button
-		/// that opens it, so nothing could tell them apart by text alone.
+		/// The delete button and its confirmation share the same label.
 		///
 		/// **Unreferenced by the UI suite, and not an oversight.** The screen sits behind Clerk's
 		/// embedded profile, which Settings renders only when `usesRealAuth` — and the UI suite runs
@@ -169,17 +125,7 @@ extension TestabilityIdentification {
 		/// `accessibilityIdentifier` to its built-in rows only, so a custom row's label is all
 		/// anything has to match on.
 		case settingsDeleteAccount
-		case settingsDeleteAccountManage
 		case settingsDeleteAccountConfirm
-		/// The findings escape hatch on the hard wall (AIA-0556) and the two choices inside its
-		/// confirmation. Present only where the paywall is a dead end, so its absence is itself the
-		/// assertion that an informational free-access paywall — not the wall — is showing.
-		case paywallRemoveFindings
-		case paywallFindingsExport
-		case paywallFindingsDelete
-		/// Continue past the day-0 welcome screen (AIA-0567). The welcome screen's *only* action, so
-		/// a test that finds it knows the user was shown the zero-pressure screen rather than a
-		/// purchase screen — there is no Subscribe or Restore beside it to disambiguate.
 		case welcomeContinue
 		// Optional analytics first-run choice
 		case analyticsChoiceEnable
@@ -390,8 +336,6 @@ extension TestabilityIdentification {
 		// App Description
 		case appDescriptionWebsite
 		case appDescriptionTwitter
-		// Paywall / subscriptions (AIA-0343)
-		case paywallManage
 	}
 	
 	enum NavigationLink: String, TestabilityIdentification {
@@ -402,7 +346,6 @@ extension TestabilityIdentification {
 		case settingsAbout
 		case settingsReset
 		case settingsManageAccount
-		case settingsSubscription
 		// App Description
 		case appDescriptionPrivacyPolicy
 		case appDescriptionReportProblem
@@ -416,9 +359,6 @@ extension TestabilityIdentification {
 		case saveFindingPageFootnote
 		case drawerAccountOffline
 		case settingsAccountOffline
-		/// The note under Settings → Manage Account saying deletion does not stop billing
-		/// (AIA-0528). Shown only while subscribed.
-		case settingsDeleteBillingNote
 		case downloadDetailProgressWritten
 		case downloadDetailProgressExpected
 		// Side Menu Cell
@@ -436,17 +376,6 @@ extension TestabilityIdentification {
 		case appMessageTitle
 		case appMessageAboutRow
 		case appMessageSettingsRow
-		/// The welcome screen's free-access headline (AIA-0567) — "Explore everything free for 14
-		/// days". Identified so a test can read back the granted length the screen actually rendered,
-		/// which is remote-configurable, without matching localized copy.
-		case welcomeHeadline
-		/// The welcome screen's price sentence (AIA-0955). Identified so the payments-off
-		/// introduction can be shown to carry none, and the free-access offer shown to still carry it.
-		case welcomePriceNote
-		/// Each of the welcome screen's "no payment today" reassurances (AIA-0955), for the same
-		/// presence/absence pair as ``welcomePriceNote``.
-		case welcomeTerms
-		/// The payments-off introduction's body (AIA-0955), proof the neutral variant is on screen.
 		case welcomeIntroBody
 		/// The annotation sound screen's standing note that playback follows Silent mode
 		/// (AIA-0720). Always present; iOS exposes no API for the Silent switch, so this note is
@@ -500,12 +429,6 @@ extension TestabilityIdentification {
 	
 	enum View: String, TestabilityIdentification {
 		case aView
-		/// The vertically scrollable paywall content (AIA-0564). Identified so the landscape
-		/// regression test can prove every required purchase and account control remains reachable.
-		case paywallContent
-		/// The vertically scrollable welcome content (AIA-0567). Identified for the same reason its
-		/// paywall sibling is: the landscape test needs a scroll view to drive before it can prove
-		/// the footer bullets and the price note stay reachable on a short viewport.
 		case welcomeContent
 		/// The provenance banner on a shared finding (AIA-0650) — "this came from a link and has not
 		/// been verified". Identified because that sentence is the whole security posture of the

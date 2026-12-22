@@ -8,27 +8,7 @@
 import SwiftUI
 import WebKit
 
-/// Shows a bundled HTML document — today only the privacy policy, from the paywall and from
-/// Settings → About.
-///
-/// **It renders in a web view, and that is the fix rather than a preference** (AIA-0616). This
-/// used to convert the document with `NSAttributedString(documentType: .html)` and hand the result
-/// to a SwiftUI `Text`, which produced a **blank sheet**: the conversion itself was fine — 14 308
-/// characters of correct text — but the caller then ran
-/// `setAttributes(AttributeContainer([.foregroundColor: Color.primary]))`, which *replaces* every
-/// attribute in the string rather than merging, and stored a SwiftUI `Color` under a UIKit key that
-/// expects a `UIColor`. The type mismatch is invisible to the compiler, so the text was laid out
-/// and drawn in nothing.
-///
-/// Fixing that one line would have restored visibility and still been wrong. The policy is authored
-/// as a styled page: a stylesheet, a three-column sharing table, links, and a
-/// `prefers-color-scheme: dark` block. `NSAttributedString`'s importer discards the stylesheet,
-/// mangles the table, and blocks the main thread parsing 15 KB. A web view shows the document as
-/// written, in both appearances, for free.
-///
-/// This matters beyond tidiness: Paid Applications Agreement Schedule 2 §3.8(b) requires a
-/// **functional** link to the privacy policy inside the app, and it is on the paywall — the screen
-/// App Review reads most carefully. A blank page there is a rejection.
+/// Display the bundled privacy policy offline and hand external links to the system browser.
 struct PrivacyPolicyView: View {
 	var htmlFileName: String
 

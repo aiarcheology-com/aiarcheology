@@ -43,16 +43,10 @@ struct HeadlessAccountScreen: HeadlessScreen {
 				.route(.drawer, when: "signed in with the question answered (verified only by the sign-in scenario)"),
 				.route(.consent, when: "the new account has not answered the analytics question (verified only by the sign-in scenario)"),
 				.route(.backupConsent, when: "findings saved before sign-in await the back-up question (verified only by the sign-in scenario)"),
-				.route(.home, when: "signed in from the sign-in offer with the question answered (not exercised by a scenario)"),
-				.route(.paywall, when: "access ran out while the account screen was up: signing in closes it onto the wall (verified only by the sign-in scenario)")
+				.route(.home, when: "signed in from the sign-in offer with the question answered (not exercised by a scenario)")
 			]
 		),
-		// Signing out is async and can change whether access remains while the sheet is up: either
-		// landing is declared, and the response reports which one it was.
-		ActionSpec("sign-out", summary: "Sign out of the account.", outcomes: [
-			.route(.drawer, when: "access remains"),
-			.route(.paywall, when: "access ran out while the sheet was up")
-		]),
+		ActionSpec("sign-out", summary: "Sign out of the account.", outcomes: [.route(.drawer, when: "always")]),
 		ActionSpec(
 			"set-backup",
 			summary: "Switch backing up on or off, and wait for the sync it starts.",
@@ -108,7 +102,7 @@ struct HeadlessAccountScreen: HeadlessScreen {
 		case .validated:
 			actions.append(HeadlessAction("sign-out") { _ in
 				let authState = parts.authState
-				// The call the account screen's and the paywall's Sign Out make.
+				// The call account screen uses to sign out.
 				await authState.signOut()
 				// Settings dismisses the account UI on sign-out: the user is done with account things.
 				presentation.dismissAccount()

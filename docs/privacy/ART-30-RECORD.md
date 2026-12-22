@@ -2,7 +2,7 @@
 
 **Controller:** Vladimír Cortes Slavík, trading as AI Archeology, Veilchenweg 21, 61381 Friedrichsdorf, Germany — info@aiarcheology.com
 **Service:** ML Browser (iOS)
-**Last reviewed:** 2026-08-26
+**Last reviewed:** 2026-12-22 (A2 historical subscriptions and Apple recipient entry). Previous full review 2026-08-26.
 **Scope of this document:** the whole app. The cloud back-up of findings (AIA-713) is activity **A5** and is the reason this record was written; the other activities are recorded so the register is complete.
 
 No DPO is appointed — the controller is a sole trader, and none of Art. 37(1)(a)–(c) applies: there is no public-authority processing, no large-scale regular and systematic monitoring, and no large-scale processing of Art. 9 data.
@@ -22,13 +22,13 @@ No DPO is appointed — the controller is a sole trader, and none of Art. 37(1)(
 | **Retention** | For the life of the account. Deletion is user-initiated in the app and propagates to A5 |
 | **Security** | TLS in transit; session tokens verified against Clerk's public JWKS with an RS256 allowlist and a 5-second clock tolerance; impersonation (`act`) tokens rejected |
 
-## A2 — Subscriptions
+## A2 — Historical subscriptions
 
 | | |
 |-|-|
-| **Purpose** | Sell and manage the paid tier |
+| **Purpose** | Provide previously purchased access in older app versions. ML Browser is now free. |
 | **Legal basis** | Art. 6(1)(b) |
-| **Categories of data** | Subscription status (active / trial / expired), pseudonymous transaction token. **No card data is received.** |
+| **Categories of data** | Earlier versions checked subscription status on device. Signed-in purchases could include a pseudonymous transaction token. **No card data is received.** |
 | **Recipients** | Apple (merchant of record) |
 | **Retention** | For the life of the account |
 
@@ -91,7 +91,7 @@ An erasure request under Art. 17 is satisfied by account deletion. Two items sur
 |-|-|-|-|-|
 | Cloudflare, Inc. | R2 + D1 (A5) | R2 **EU-pinned**; D1 **not region-pinned** — SCCs via the Cloudflare DPA | [cloudflare.com/cloudflare-customer-dpa](https://www.cloudflare.com/cloudflare-customer-dpa/) — self-serve, incorporated by accepting the terms; carries no version date in the page itself | R2 jurisdiction verified 2026-08-26 |
 | Clerk, Inc. | Identity (A1) | **US-hosted.** Clerk offers no EU data residency; transfers rely on Clerk's **EU–US Data Privacy Framework certification**, not SCCs | [clerk.com/legal/dpa](https://clerk.com/legal/dpa) — **26 November 2024** | Verified 2026-08-26 |
-| Apple | Distribution, payments, SSO | Apple's own terms | Apple Developer Program agreement | — |
+| Apple | Distribution, historical purchases, SSO | Apple's own terms | Apple Developer Program agreement | — |
 | Sentry | Diagnostics (A3) | SCCs | [sentry.io/legal/dpa](https://sentry.io/legal/dpa/) — self-serve; carries no version date in the page itself | — |
 | TelemetryDeck | Analytics (A4), consent-gated | EU-based | Included in their terms | — |
 
