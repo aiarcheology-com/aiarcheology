@@ -14,8 +14,7 @@ import Foundation
 /// A flag captured once per session cannot read the live snapshot: `FeatureFlagsState` seeds
 /// synchronously and the ConfigCat SDK has not synced by then — not even from its own on-disk
 /// cache, which loads asynchronously. A launch-time read therefore returns the compiled default on
-/// *every* launch, and the remote switch is inert in both directions. That is how the payments
-/// kill switch was silently non-functional from AIA-0350 until this was found by hand.
+/// each launch, even when the previous session received a remote value.
 ///
 /// Flags read *live* never had the problem: they observe the republish. Only captured-once flags
 /// need this, and they pay one cold launch of latency for it.

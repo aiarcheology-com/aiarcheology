@@ -36,8 +36,6 @@ enum HeadlessNavigationMap {
 				summary: "The app is still launching; nothing to do but wait.",
 				actions: [],
 				appMoves: [
-					.route(.gate, when: "ready while the free-access window is still being read"),
-					.route(.paywall, when: "ready without access: payments on, not subscribed, no open window"),
 					.route(.welcome, when: "ready and a Welcome screen is owed"),
 					.route(.tour, when: "ready, no Welcome screen owed, and the tour is armed"),
 					.route(.consent, when: "ready with the analytics question unanswered or its scope unresolved"),
@@ -45,40 +43,12 @@ enum HeadlessNavigationMap {
 					.route(.backupConsent, when: "ready with a back-up question already pending and the analytics question not on screen")
 				]
 			)
-		case .gate:
-			return RouteDeclaration(
-				route: route,
-				summary: "The root gate holds while the free-access window is being read.",
-				actions: [],
-				appMoves: [
-					.route(.paywall, when: "the window is closed and there is no subscription"),
-					.route(.welcome, when: "the window is open and its Welcome screen is owed"),
-					.route(.tour, when: "access is granted, no Welcome screen owed, and the tour is armed"),
-					.route(.consent, when: "access is granted with the analytics question unanswered"),
-					.route(.home, when: "access is granted with nothing owed"),
-					.route(.backupConsent, when: "a back-up question is pending and the analytics question is not on screen: it draws over the hold")
-				]
-			)
-		case .paywall:
-			return RouteDeclaration(
-				route: route,
-				summary: "The paywall; purchasing is not automatable, so it offers nothing.",
-				actions: [],
-				appMoves: [
-					.route(.tour, when: "a subscription became active and the tour is armed"),
-					.route(.consent, when: "a subscription became active with the analytics question unanswered"),
-					.route(.home, when: "a subscription became active, menu closed"),
-					.route(.drawer, when: "a subscription became active while the paywall covered the open menu"),
-					.route(.backupConsent, when: "a back-up question is raised while the analytics question is not on screen")
-				]
-			)
 		case .welcome:
 			return RouteDeclaration(
 				route: route,
-				summary: "A Welcome screen: the free-access offer, or the payments-off introduction.",
+				summary: "The introduction to the onboarding tour.",
 				actions: HeadlessWelcomeScreen.catalog,
 				appMoves: [
-					.route(.paywall, when: "access ran out"),
 					.route(.backupConsent, when: "a back-up question is pending: it draws over the Welcome screen")
 				]
 			)
@@ -88,7 +58,6 @@ enum HeadlessNavigationMap {
 				summary: "The onboarding tour is armed or running.",
 				actions: HeadlessTourScreen.catalog,
 				appMoves: [
-					.route(.paywall, when: "access ran out"),
 					.route(.backupConsent, when: "a back-up question is pending: it draws over the tour")
 				]
 			)
@@ -102,9 +71,8 @@ enum HeadlessNavigationMap {
 					.route(.drawer, when: "the held question's scope resolved with nothing to ask, menu open"),
 					.route(
 						.backupConsent,
-						when: "a back-up question is raised over the held question, which does not hold it; or one is pending and the held question's scope resolved with nothing to ask, or access ran out"
-					),
-					.route(.paywall, when: "access ran out")
+						when: "a back-up question is raised over the held question, which does not hold it; or one is pending and the held question's scope resolved with nothing to ask"
+					)
 				]
 			)
 		case .home:
@@ -113,7 +81,6 @@ enum HeadlessNavigationMap {
 				summary: "The app proper, menu closed.",
 				actions: HeadlessHomeScreen.catalog,
 				appMoves: [
-					.route(.paywall, when: "access ran out mid-session"),
 					.route(.consent, when: "a sign-in from the sign-in offer: its account has not answered the analytics question"),
 					.route(.backupConsent, when: "a sync found findings saved before this account signed in")
 				]
@@ -124,7 +91,6 @@ enum HeadlessNavigationMap {
 				summary: "The app proper, menu open.",
 				actions: HeadlessDrawerScreen.catalog,
 				appMoves: [
-					.route(.paywall, when: "access ran out mid-session"),
 					.route(.consent, when: "a sign-in's account has not answered the analytics question"),
 					.route(.backupConsent, when: "a sync found findings saved before this account signed in")
 				]
@@ -148,8 +114,7 @@ enum HeadlessNavigationMap {
 				appMoves: [
 					// The analytics question holds the back-up question (`ConsentQuestionOnScreenKey`): once
 					// it is on screen, the back-up question waits under it until it is answered.
-					.route(.consent, when: "access returned while the question covered the wall, and the analytics question is unanswered"),
-					.route(.paywall, when: "the gate lifted to the paywall over the app, whose analytics question holds it")
+					.route(.consent, when: "the analytics question becomes visible")
 				]
 			)
 		}
@@ -159,17 +124,16 @@ enum HeadlessNavigationMap {
 	/// `close` or `cancel` declares them all and narrows to the one that holds when its screen is listed.
 	static func sheetExits(over covered: HeadlessRoute) -> [ActionOutcome] {
 		[
-			.route(covered, when: "no question is pending and access remains"),
+			.route(covered, when: "no question is pending"),
 			.route(.backupConsent, when: "a back-up question is pending"),
-			.route(.consent, when: "the analytics question appeared while the sheet was up"),
-			.route(.paywall, when: "access ran out while the sheet was up")
+			.route(.consent, when: "the analytics question appeared while the sheet was up")
 		]
 	}
 }
 
-/// Only for the leading-dot spelling (`.route(.paywall)`) in this map and the screens' catalogs: the
+/// Only for the leading-dot spelling (`.route(.welcome)`) in this map and the screens' catalogs: the
 /// kit's `some RawRepresentable<String>` overload takes `HeadlessRoute` values directly, but a generic
-/// parameter cannot infer `.paywall`.
+/// parameter cannot infer `.welcome`.
 extension ActionOutcome {
 	static func route(_ route: HeadlessRoute, when condition: String = "") -> ActionOutcome {
 		.route(Route(route.rawValue), when: condition)

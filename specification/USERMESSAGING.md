@@ -39,7 +39,7 @@ AppMessage.decodeMessages   tolerant, element-wise decode
    │
 active-window (activeFrom/expiresAt) + version (min/maxAppVersion) filter
    │
-per-surface split ──▶ alert surfaces (login / paywall / inApp)   +   aboutApp board
+per-surface split ──▶ alert surfaces (login / inApp)   +   aboutApp board
    │                        │                                          │
    │              seen / replied / sign-in gates            informational only,
    │                        │                               NO seen-gating
@@ -85,9 +85,9 @@ degenerate clusters (long combining-mark or ZWJ runs) exceed it, and those drop 
 | `id` | yes | Unique identity. Non-empty, **≤100 chars**. Duplicate `id`s: **first wins**. Drives seen/replied/notify identity — see the re-publish rule below. |
 | `title` | yes | **≤200 chars**. |
 | `body` | yes | **≤4000 chars**. Supports **inline Markdown** — `[label](https://…)` links, `**bold**`, `*italic*`; no block syntax (headings/lists render literally). Tapping a link opens the **system browser**. A body that fails to parse renders as its literal text. |
-| `surfaces` | yes | Array of `login` / `paywall` / `inApp` / `aboutApp` / `settings`. Unknown values dropped; **empty ⇒ the message is dropped**. |
+| `surfaces` | yes | Array of `login` / `inApp` / `aboutApp` / `settings`. Unknown values dropped; **empty ⇒ the message is dropped**. |
 | `localized` | no | Per-language overrides `{ "cs": { "title": …, "body": … } }`. Missing language or field falls back to top-level `title`/`body`, **per field** — a `title`-only override leaves the body in the source language. **Carries the same caps as the fields it replaces** — an override is what actually renders, so it is not a way around them. See Localizing a message for which keys resolve. |
-| `notify` | no | Default `false`. `true` schedules a local notification (see Notifications) — **only if the message targets an alert surface** (`login`/`paywall`/`inApp`). An `aboutApp`/`settings`-only message is never notified: nothing could present it when the notification is tapped. |
+| `notify` | no | Default `false`. `true` schedules a local notification (see Notifications) — **only if the message targets an alert surface** (`login`/`inApp`). An `aboutApp`/`settings`-only message is never notified: nothing could present it when the notification is tapped. |
 | `activeFrom` | no | ISO 8601 (fractional seconds optional). Not-yet-active before this instant. `nil` ⇒ already active. |
 | `expiresAt` | no | ISO 8601. Expiry is **exclusive** (inactive at exactly `expiresAt`). `nil` ⇒ **never expires; runs until removed**. Mid-session expiry works — a presented banner is dismissed when its window closes. |
 | `minAppVersion` / `maxAppVersion` | no | Inclusive dotted-numeric bounds (`"1.10" > "1.9"`). A bound with any non-numeric component **fails open** (is ignored). |
@@ -112,17 +112,14 @@ install) can prompt again. In practice: do not reuse ids, ever.
 
 | Surface | Where | Rendering | Gating |
 |-|-|-|-|
-| `login` | Sign-in screen (pre-auth) | Top banner | **Display-only**: informational only. Interactive messages **never render here** (no signed-in user to attribute a reply to). |
-| `paywall` | Subscription gate | Top banner | Full gates apply. |
+| `login` | Legacy payload value | No mounted surface | A contextual sign-in sheet does not present login banners. |
 | `inApp` | The app proper | Top banner, **one at a time**, `activeFrom`-ascending queue (nil sorts first; ties by `id`) | Full gates apply. |
 | `aboutApp` | Settings → About board | Passive inline list, **whole active window at once** | **Informational only, exempt from seen-gating.** Interactive messages are filtered out; nothing is marked seen by viewing. Never owns the banner. |
 | `settings` | Settings form, pinned above the first section | Passive inline list, **whole active window at once** | Identical to `aboutApp`: informational only, seen-exempt, never owns the banner. The section is absent entirely when nothing is live. |
 
-The banner is attached once at the scene root, above the auth/subscription/analytics gates, so
-it can appear over login and paywall too. `MessageSurfaceResolver` maps the mounted gate to the
-one live surface (or `nil` on a loading/offline/consent screen, where no banner shows).
+The root banner renders only on `inApp` after readiness and a resolved analytics choice.
 
-**Alert-surface gates** (banner surfaces `login`/`paywall`/`inApp`):
+**Alert-surface gates** (banner surfaces `login`/`inApp`):
 
 - Informational (no buttons): hidden once **seen**.
 - Interactive (has buttons): requires **sign-in**; always hidden on `login`; hidden once
@@ -134,8 +131,7 @@ Targeting is evaluated **server-side, per user**, by ConfigCat, against the eval
 app sets:
 
 - **Identifier** = the Clerk user id (never logged).
-- **Custom attributes**: `appVersion`, `platform` (always `"iOS"`), `locale`,
-  `subscribed` (`"true"` / `"false"`).
+- Custom attributes are `appVersion`, `platform` (always `"iOS"`) and `locale`.
 
 Build rules in the dashboard on the `appMessages` setting (or a boolean flag that a campaign
 keys off): **+IF** → *Target users* (attribute comparators) / *Target a segment* / *Add
@@ -358,8 +354,7 @@ once you raise `minAppVersion` past it.
   rules (no ids, no content), so the feature is deliberately unmeasured.
 - Two things leave the device, both first-party and functional: the **reply** (written to the
   user's own Clerk record) and the **targeting evaluation user** sent to ConfigCat with every
-  config fetch while signed in — the Clerk user id plus `appVersion`, `platform`, `locale`,
-  and `subscribed`. That evaluation data is what makes per-user/segment rules work; ConfigCat
+  config fetch while signed in. ConfigCat evaluates the Clerk user id, app version, platform and locale. It
   processes it to select the served value.
 - Notification content is composed **locally** from the already-delivered payload.
 - The AGENTS.md §10 on-device invariant (snapshots/detection imagery) holds.

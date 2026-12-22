@@ -31,17 +31,6 @@ enum FeatureFlagKey: String, CaseIterable {
 	/// Gates the public model-catalog acquisition surface (AIA-0413).
 	case isModelCatalogEnabled = "isModelCatalogEnabled"
 
-	/// Gates the in-app subscription/paywall surface (AIA-0343): the Settings
-	/// "Upgrade" entry point and any feature gated on entitlement.
-	///
-	/// **Defaults closed** since AIA-0955, the second deliberate exception to "defaults fail open".
-	/// The flag is launch-captured, and a genuine first launch has no mirrored dashboard value yet
-	/// (``LaunchCapturedFlags``), so that launch runs on this default. Once production switches
-	/// payments off, an open default would still show a brand-new install the priced Welcome
-	/// screen and grant it a free-access window on its first launch. Closed, the worst case while
-	/// payments are still on is one free first session, after which the mirrored value applies.
-	case isPaymentsEnabled = "isPaymentsEnabled"
-
 	/// Master switch for optional TelemetryDeck analytics. The user-level setting remains off by
 	/// default; this flag only controls whether that user choice is available in the app.
 	case isAnalyticsEnabled = "isAnalyticsEnabled"
@@ -77,28 +66,6 @@ enum FeatureFlagKey: String, CaseIterable {
 	/// their `analyticsConsentAccountHash` — destroying the account-scoped record and prompting them
 	/// again when the flag came back. Failing open removes that path entirely.
 	case isCrossDeviceAnalyticsIdentityEnabled = "isCrossDeviceAnalyticsIdentityEnabled"
-
-	/// Gates the 14-day app-managed free-access window in front of the paywall (AIA-0556):
-	/// whether a device that has never had one is **granted** a window.
-	///
-	/// It governs *granting* only. A window already open is honoured to its natural expiry
-	/// regardless of what this reads later, so turning it off is not a way to wall someone
-	/// mid-window — that would replace a working app with a paywall, which is exactly the
-	/// root-gate churn AIA-0350 forbids.
-	///
-	/// **Fails open**, like every other flag here, and the consequence is worth stating plainly.
-	/// This flag is launch-captured, and a genuine first launch has no mirror to read
-	/// (`LaunchCapturedFlags.resolve`), so it resolves to this compiled default. A first launch is
-	/// also the *only* moment a window can be granted. Therefore a `false` default would make the
-	/// feature unreachable for every new user — the exact population it exists for — while looking
-	/// perfectly correct in tests, which inject a synchronous provider and take the other branch.
-	///
-	/// The price of `true` is the honest limit of this kill switch: switching it off in the
-	/// dashboard stops grants for the existing install base from their next launch, but a brand-new
-	/// install still receives one window, because its first launch precedes any sync. Accepted
-	/// deliberately — the exposure is free *app use*, never free subscription time, which Apple
-	/// tracks per Apple ID server-side and this app cannot give away.
-	case isFreeAccessPeriodEnabled = "isFreeAccessPeriodEnabled"
 
 	/// Gates whether the application log is **persisted** across launches, and with it whether
 	/// `.debug` entries are retained at all (AIA-0602).
@@ -150,14 +117,11 @@ enum FeatureFlagKey: String, CaseIterable {
 	var defaultValue: Bool {
 		switch self {
 		case .isModelCatalogEnabled: return true
-		// Closed on purpose (AIA-0955) — see the case's documentation.
-		case .isPaymentsEnabled: return false
 		case .isAnalyticsEnabled: return true
 		case .isSupportReportingEnabled: return true
 		case .isRatingPromptEnabled: return true
 		case .isAppMessagingEnabled: return true
 		case .isCrossDeviceAnalyticsIdentityEnabled: return true
-		case .isFreeAccessPeriodEnabled: return true
 		case .isDetailedApplicationLogEnabled: return true
 		// The deliberate exception to "defaults fail open" — see the case's documentation. A link
 		// emitted before the domain answers cannot be taken back once it has been posted.
@@ -229,13 +193,11 @@ struct FeatureFlagSnapshot: Equatable {
 	}
 
 	var isModelCatalogEnabled: Bool { self[.isModelCatalogEnabled] }
-	var isPaymentsEnabled: Bool { self[.isPaymentsEnabled] }
 	var isAnalyticsEnabled: Bool { self[.isAnalyticsEnabled] }
 	var isSupportReportingEnabled: Bool { self[.isSupportReportingEnabled] }
 	var isRatingPromptEnabled: Bool { self[.isRatingPromptEnabled] }
 	var isAppMessagingEnabled: Bool { self[.isAppMessagingEnabled] }
 	var isCrossDeviceAnalyticsIdentityEnabled: Bool { self[.isCrossDeviceAnalyticsIdentityEnabled] }
-	var isFreeAccessPeriodEnabled: Bool { self[.isFreeAccessPeriodEnabled] }
 	var isDetailedApplicationLogEnabled: Bool { self[.isDetailedApplicationLogEnabled] }
 	var isFindingShareLinkEnabled: Bool { self[.isFindingShareLinkEnabled] }
 

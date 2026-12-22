@@ -53,7 +53,7 @@ struct UITestLaunchConfiguration: Codable {
 	/// Force-start the interactive onboarding tour on launch, bypassing the
 	/// `hasSeenOnboardingTour` gate (AIA-0333). Baseline leaves the tour off. Consumed by the
 	/// composition root (`AppState.initialize()`) via ``shouldStartOnboardingTour``, which arms the
-	/// tour; `SubscriptionGateView` starts it once nothing is owed the screen ahead of it (AIA-0567).
+	/// tour; `OnboardingView` starts it once nothing is owed the screen ahead of it (AIA-0567).
 	var startOnboardingTour: Bool?
 	/// Which page the browser should decide to load. `nil` keeps the baseline (home).
 	var pageScenario: PageScenario?
@@ -89,30 +89,13 @@ struct UITestLaunchConfiguration: Codable {
 	/// under tests — so this is the only way to vary a flag in a UI test. An unknown key
 	/// traps, consistent with this type's "never proceed on a misread configuration" rule.
 	var featureFlagOverrides: [String: Bool]?
-	/// Deterministic first-run analytics state. The baseline skips the choice for existing UI
-	/// suites; dedicated tests opt into `.prompt` and prove it precedes auth/subscription gates.
+	/// Opt into an unanswered analytics choice for consent tests.
 	var analyticsScenario: AnalyticsScenario?
 	/// Raw JSON for the `appMessages` remote setting (AIA-0115), injected into
 	/// `StaticFeatureFlagProvider` so UI tests can serve deterministic messages. Deliberately
 	/// separate from `featureFlagOverrides`, which stays strictly `FeatureFlagKey` → Bool.
 	/// `nil` keeps the baseline (no messages).
 	var appMessagesJSON: String?
-	/// Pre-date the app-managed free-access window (AIA-0556) as though it had been granted this
-	/// many days ago. `nil`/absent keeps the baseline: no anchor, so a launch that may grant one
-	/// behaves like a genuine first install.
-	///
-	/// It exists because **every UI-test launch is a fresh install**: `Settings.init()` wipes the
-	/// ephemeral suite and `DependencyContainer` swaps the Keychain mirror for an in-memory store, so
-	/// relaunching cannot carry a window forward and the expired-wall state is otherwise unreachable
-	/// from a test. Seeding the *fast* half alone is enough —
-	/// `FreeAccessAnchorService.reconciledWindow()` folds an absent durable record into it and
-	/// repairs the mirror on the way past.
-	var freeAccessAnchorAgeDays: Int?
-
-	/// Seed the anchor with its day-0 screen **not yet shown** (AIA-0955). `nil`/`false` keeps the
-	/// default `day0Shown: true`. The one state that owes the priced Welcome screen from a previous
-	/// launch — a force-quit before it rendered — which a payments-off session must not raise.
-	var freeAccessDay0Unshown: Bool?
 
 	/// A shared-finding link to deliver at launch, as if `onOpenURL` had handed it over (AIA-0835).
 	///
@@ -144,19 +127,6 @@ struct UITestLaunchConfiguration: Codable {
 	/// Removal: delete this field, ``requestsRealAuth``, its input to the selection, and the
 	/// parity sign-in flow that sets it.
 	var usesRealAuth: Bool?
-
-	/// Seed a free-access window that ends this many seconds after launch (AIA-0984). `nil`/absent
-	/// keeps the baseline: no anchor. Must be within `FreeAccessExpirySeed.allowedSeconds`.
-	///
-	/// It exists for the headless-parity flow in which the paywall arrives over an open sheet: the
-	/// window has to run out while the app is in use, through `FreeAccessState`'s own expiry wake-up,
-	/// and ``freeAccessAnchorAgeDays`` can only seed one open for days or already expired. Mutually
-	/// exclusive with that field and with ``freeAccessDay0Unshown`` — the seed writes its own anchor
-	/// with the day-0 screen shown — so setting either alongside it traps.
-	///
-	/// Removal: delete this field, `FreeAccessExpirySeed`, the headless `-headlessFreeAccessEndsIn`
-	/// option, and the parity flow that sets them.
-	var freeAccessEndsInSeconds: Int?
 	#endif
 
 	/// Decoded from the launch environment, or `nil` if absent. Traps on malformed input
@@ -211,11 +181,6 @@ struct UITestLaunchConfiguration: Codable {
 		// The launch-value mirror must never leak across launches in the harness: the composition
 		// root prefers it over the static provider's overrides (AIA-0437, generalised in AIA-0513).
 		settings.remoteFlagLaunchValues = [:]
-		// Not a `Settings` property, so `Settings.init()`'s suite wipe is the only thing clearing it
-		// today. Cleared explicitly anyway: this is the file that promises a full baseline on every
-		// launch, and a seeded window bleeding into the next scenario would silently turn a
-		// first-install test into a day-N one (AIA-0556).
-		settings.persistenceStore.removeObject(forKey: FreeAccessAnchorService.defaultsKey)
 	}
 
 	/// Which page the app opens on. Every branch that cannot be satisfied traps rather than falling
@@ -250,8 +215,7 @@ struct UITestLaunchConfiguration: Codable {
 		}
 	}
 
-	/// The remaining deltas: detection toggles, snapshot cadence, the analytics scenario, and the
-	/// seeded free-access window.
+	/// Apply detection and analytics overrides after the common test defaults.
 	@MainActor
 	static func applyDetectionAndAnalyticsDeltas(_ config: UITestLaunchConfiguration, to settings: Settings) {
 		if let fullscreen = config.fullscreenDetection {
@@ -279,84 +243,6 @@ struct UITestLaunchConfiguration: Codable {
 			settings.analyticsEnabled = true
 		}
 
-		#if DEBUG
-		if let conflict = freeAccessSeedConflict(in: config) {
-			fatalError("\(environmentKey) \(conflict)")
-		}
-		if let seconds = config.freeAccessEndsInSeconds {
-			// No durable store to consult here: under UI testing it is a per-process
-			// `EphemeralFreeAccessAnchorStore`, empty at this point, and `applyBaseline` has just
-			// removed the fast key.
-			FreeAccessExpirySeed.seedWindowEnding(inSeconds: seconds, fastStore: settings.persistenceStore, durableStore: nil)
-		}
-		#endif
-
-		if let ageDays = config.freeAccessAnchorAgeDays {
-			seedFreeAccessAnchor(ageDays: ageDays, day0Shown: config.freeAccessDay0Unshown != true, in: settings)
-		}
-	}
-
-	#if DEBUG
-	/// Why `config`'s free-access fields cannot all be honoured, or `nil` when they can. The apply
-	/// path traps on a non-`nil` answer; a function so the rule is testable without the trap.
-	static func freeAccessSeedConflict(in config: UITestLaunchConfiguration) -> String? {
-		guard config.freeAccessEndsInSeconds != nil else { return nil }
-		if config.freeAccessAnchorAgeDays != nil {
-			return "freeAccessEndsInSeconds and freeAccessAnchorAgeDays both seed the anchor; set one"
-		}
-		if config.freeAccessDay0Unshown == true {
-			return "freeAccessEndsInSeconds seeds the day-0 screen as shown; freeAccessDay0Unshown cannot apply"
-		}
-		return nil
-	}
-	#endif
-
-	/// Writes a free-access anchor granted `ageDays` ago into the fast store (AIA-0556).
-	///
-	/// `day0Shown` is seeded `true`, which is not a detail: a window that had never been explained
-	/// owes its day-0 paywall no matter how old it is, so a mid-window scenario would meet that
-	/// screen instead of whatever it named. A real user that far in has already met it, and this
-	/// seeds the state they are actually in.
-	@MainActor
-	private static func seedFreeAccessAnchor(ageDays: Int, day0Shown: Bool, in settings: Settings) {
-		let calendar = Calendar.current
-		// Trap rather than fall back to "no anchor": a scenario that silently degraded into a fresh
-		// install would assert the wrong thing and pass.
-		// A negative age is a misconfigured scenario, not a supported one: it would seed a window
-		// granted in the *future*, which reconciliation now repairs — so the test would quietly
-		// assert against a freshly re-anchored day-0 window instead of the state it named.
-		guard ageDays >= 0 else {
-			fatalError("\(environmentKey) freeAccessAnchorAgeDays must be non-negative, got \(ageDays)")
-		}
-		guard let grantedAt = calendar.date(byAdding: .day, value: -ageDays, to: Date()) else {
-			fatalError("\(environmentKey) freeAccessAnchorAgeDays=\(ageDays) is not a representable date")
-		}
-		let frozen = FreeAccessWindow.record(grantedAt: grantedAt, thresholds: .standard, calendar: calendar)
-		let record = FreeAccessWindow.Record(
-			grantedAt: frozen.grantedAt,
-			expiresAt: frozen.expiresAt,
-			maxObservedDate: frozen.maxObservedDate,
-			day0Shown: day0Shown
-		)
-		writeFreeAccessAnchor(
-			record,
-			to: settings.persistenceStore,
-			orTrap: "\(environmentKey) could not encode the seeded free-access anchor"
-		)
-	}
-
-	/// Writes `record` into `store` under the key and encoding `FreeAccessAnchorService` reads, or
-	/// traps with `message` when it cannot be encoded. The one write both seeds share: the aged seed
-	/// above and `FreeAccessExpirySeed`. Not `#if DEBUG`, because the aged seed is not.
-	static func writeFreeAccessAnchor(
-		_ record: FreeAccessWindow.Record,
-		to store: UserDefaults,
-		orTrap message: @autoclosure () -> String
-	) {
-		guard let data = try? JSONEncoder().encode(record) else {
-			fatalError(message())
-		}
-		store.set(data, forKey: FreeAccessAnchorService.defaultsKey)
 	}
 
 	/// Whether this launch should force-start the onboarding tour (AIA-0333). The single

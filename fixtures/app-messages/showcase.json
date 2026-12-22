@@ -13,7 +13,7 @@
     "id": "feedback-interactive",
     "title": "How is the new converter working out?",
     "body": "You have converted a few models this week. *One tap* is enough — we read every answer.",
-    "surfaces": ["inApp", "paywall"],
+    "surfaces": ["inApp"],
     "style": "success",
     "buttons": [
       { "id": "great", "label": "Works great" },

@@ -29,7 +29,7 @@ final class FeatureFlagsTests: XCTestCase {
 	/// to `false` by accident still fails `test_defaults_matchShippedBehaviour`, because the only
 	/// way out is to be listed here on purpose. The pairing below then asserts the exception
 	/// positively, so a listed flag that quietly flips back to `true` fails too.
-	private static let failClosedKeys: Set<FeatureFlagKey> = [.isFindingShareLinkEnabled, .isPaymentsEnabled]
+	private static let failClosedKeys: Set<FeatureFlagKey> = [.isFindingShareLinkEnabled]
 
 	/// A share link is worthless until `link.aiarcheology.com` serves an association file, which is
 	/// infrastructure outside this repository. Failing open would let a ConfigCat outage — or a
@@ -48,7 +48,6 @@ final class FeatureFlagsTests: XCTestCase {
 	/// These strings must match the keys published in ConfigCat exactly.
 	func test_rawValues_areTheConfigCatKeys() {
 		XCTAssertEqual(FeatureFlagKey.isModelCatalogEnabled.rawValue, "isModelCatalogEnabled")
-		XCTAssertEqual(FeatureFlagKey.isPaymentsEnabled.rawValue, "isPaymentsEnabled")
 		XCTAssertEqual(FeatureFlagKey.isAnalyticsEnabled.rawValue, "isAnalyticsEnabled")
 		XCTAssertEqual(FeatureFlagKey.isSupportReportingEnabled.rawValue, "isSupportReportingEnabled")
 		XCTAssertEqual(FeatureFlagKey.isRatingPromptEnabled.rawValue, "isRatingPromptEnabled")
@@ -57,7 +56,6 @@ final class FeatureFlagsTests: XCTestCase {
 			FeatureFlagKey.isCrossDeviceAnalyticsIdentityEnabled.rawValue,
 			"isCrossDeviceAnalyticsIdentityEnabled"
 		)
-		XCTAssertEqual(FeatureFlagKey.isFreeAccessPeriodEnabled.rawValue, "isFreeAccessPeriodEnabled")
 		XCTAssertEqual(FeatureFlagKey.isFindingShareLinkEnabled.rawValue, "isFindingShareLinkEnabled")
 		XCTAssertEqual(
 			FeatureFlagKey.isDetailedApplicationLogEnabled.rawValue,
@@ -90,39 +88,16 @@ final class FeatureFlagsTests: XCTestCase {
 		XCTAssertFalse(FeatureFlagSnapshot(values: [.isRatingPromptEnabled: false]).isRatingPromptEnabled)
 	}
 
-	/// The free-access-window flag maps to its own key and defaults open (AIA-0556).
-	///
-	/// The default is not a preference here, it is load-bearing. This flag is launch-captured, and
-	/// a genuine first launch has no mirror, so it resolves to `defaultValue` — and a first launch
-	/// is the only moment a window can be granted. A `false` default would make the feature
-	/// unreachable for every new user while every test still passed, because tests inject a
-	/// synchronous provider and never take that branch. `test_defaults_matchShippedBehaviour`
-	/// covers the whole enum; this pins the reasoning to the one flag it actually decides.
-	func test_freeAccessPeriodFlag_defaultsOpenAndMapsToItsKey() {
-		XCTAssertTrue(FeatureFlagKey.isFreeAccessPeriodEnabled.defaultValue)
-		XCTAssertTrue(FeatureFlagSnapshot.defaults.isFreeAccessPeriodEnabled)
-		XCTAssertFalse(FeatureFlagSnapshot(values: [.isFreeAccessPeriodEnabled: false]).isFreeAccessPeriodEnabled)
-	}
-
 	// MARK: - Launch-captured flags (AIA-0513)
 
-	/// The defect this guards: a flag captured once at launch reads the snapshot before the
-	/// ConfigCat SDK has synced, so it gets the compiled default on every launch and the dashboard
-	/// is inert in both directions. `isPaymentsEnabled` was in that state since AIA-0350 — the
-	/// payments kill switch could not be turned off. Unit tests could not see it because they
-	/// inject the resolved boolean; this pins the resolution itself.
 	func test_launchCapturedFlag_prefersTheMirrorOverAnUnsyncedSnapshot() {
-		// What a cold launch actually looks like: the snapshot is unsynced. Payments are pinned
-		// open here because the compiled default has been closed since AIA-0955, and this test is
-		// about the mirror overriding whatever the snapshot says, not about the default itself.
-		let unsynced = FeatureFlagSnapshot(values: [.isPaymentsEnabled: true])
-		XCTAssertTrue(unsynced.isPaymentsEnabled, "precondition: the unsynced snapshot is open")
+		let unsynced = FeatureFlagSnapshot(values: [.isCrossDeviceAnalyticsIdentityEnabled: true])
+		XCTAssertTrue(unsynced.isCrossDeviceAnalyticsIdentityEnabled, "precondition: the unsynced snapshot is open")
 
-		// ...while the previous session observed the dashboard turning payments off.
-		let mirror = ["isPaymentsEnabled": false]
+		let mirror = ["isCrossDeviceAnalyticsIdentityEnabled": false]
 
 		XCTAssertFalse(
-			LaunchCapturedFlags.resolve(.isPaymentsEnabled, mirror: mirror, snapshot: unsynced),
+			LaunchCapturedFlags.resolve(.isCrossDeviceAnalyticsIdentityEnabled, mirror: mirror, snapshot: unsynced),
 			"a launch-captured flag must honour the observed dashboard value, not the compiled default"
 		)
 	}
@@ -130,14 +105,14 @@ final class FeatureFlagsTests: XCTestCase {
 	/// No mirror yet — a genuine first launch, or any test, where the static provider is
 	/// synchronous and the snapshot is therefore trustworthy at construction.
 	func test_launchCapturedFlag_withoutAMirror_fallsBackToTheSnapshot() {
-		let snapshot = FeatureFlagSnapshot(values: [.isPaymentsEnabled: false])
-		XCTAssertFalse(LaunchCapturedFlags.resolve(.isPaymentsEnabled, mirror: [:], snapshot: snapshot))
+		let snapshot = FeatureFlagSnapshot(values: [.isCrossDeviceAnalyticsIdentityEnabled: false])
+		XCTAssertFalse(LaunchCapturedFlags.resolve(.isCrossDeviceAnalyticsIdentityEnabled, mirror: [:], snapshot: snapshot))
 		XCTAssertTrue(LaunchCapturedFlags.resolve(.isModelCatalogEnabled, mirror: [:], snapshot: snapshot))
 	}
 
 	func test_launchPinWinsOverPreviousSessionInBothDirections() {
 		for pin in [true, false] {
-			let key = FeatureFlagKey.isPaymentsEnabled
+			let key = FeatureFlagKey.isCrossDeviceAnalyticsIdentityEnabled
 			let mirror = [key.rawValue: !pin]
 			XCTAssertEqual(LaunchCapturedFlags.resolve(key, mirror: mirror, snapshot: .defaults, launchOverride: pin), pin)
 			XCTAssertEqual(LaunchCapturedFlags.resolve(key, mirror: mirror, snapshot: .defaults), !pin)
@@ -145,6 +120,14 @@ final class FeatureFlagsTests: XCTestCase {
 	}
 
 	/// The mirror must carry every flag, so adding one cannot silently opt it out of the fix.
+	func test_upgradeIgnoresRetiredRemoteValues() {
+		let legacy = ["isPaymentsEnabled": true, "isFreeAccessPeriodEnabled": false]
+		for key in FeatureFlagKey.allCases {
+			XCTAssertEqual(LaunchCapturedFlags.resolve(key, mirror: legacy, snapshot: .defaults), key.defaultValue)
+		}
+		XCTAssertTrue(Set(LaunchCapturedFlags.mirror(from: .defaults).keys).isDisjoint(with: legacy.keys))
+	}
+
 	func test_mirror_capturesEveryFlag() {
 		let mirrored = LaunchCapturedFlags.mirror(from: FeatureFlagSnapshot.defaults)
 		XCTAssertEqual(Set(mirrored.keys), Set(FeatureFlagKey.allCases.map(\.rawValue)))
@@ -155,7 +138,7 @@ final class FeatureFlagsTests: XCTestCase {
 
 	/// A round trip: what one session mirrors is what the next session captures.
 	func test_mirrorThenResolve_roundTripsTheObservedValue() {
-		let observed = FeatureFlagSnapshot(values: [.isPaymentsEnabled: false, .isAnalyticsEnabled: false])
+		let observed = FeatureFlagSnapshot(values: [.isCrossDeviceAnalyticsIdentityEnabled: false, .isAnalyticsEnabled: false])
 		let mirror = LaunchCapturedFlags.mirror(from: observed)
 		for key in FeatureFlagKey.allCases {
 			XCTAssertEqual(
@@ -184,28 +167,19 @@ final class FeatureFlagsTests: XCTestCase {
 		// a real dashboard value with a placeholder on every launch.
 		XCTAssertTrue(settings.remoteFlagLaunchValues.isEmpty, "the compiled-default seed was persisted")
 
-		// Config lands, with payments switched off.
 		let republished = expectation(description: "republished")
 		let token = flags.$snapshot.dropFirst().sink { _ in republished.fulfill() }
-		provider.emit(FeatureFlagSnapshot(values: [.isPaymentsEnabled: false]))
+		provider.emit(FeatureFlagSnapshot(values: [.isCrossDeviceAnalyticsIdentityEnabled: false]))
         await fulfillment(of: [republished], timeout: 2)
 		token.cancel()
 
-		XCTAssertEqual(settings.remoteFlagLaunchValues["isPaymentsEnabled"], false,
+		XCTAssertEqual(settings.remoteFlagLaunchValues["isCrossDeviceAnalyticsIdentityEnabled"], false,
 					   "an observed dashboard value must be mirrored for the next launch")
 		// And the next launch resolves from it rather than from an unsynced snapshot.
-		XCTAssertFalse(LaunchCapturedFlags.resolve(.isPaymentsEnabled,
+		XCTAssertFalse(LaunchCapturedFlags.resolve(.isCrossDeviceAnalyticsIdentityEnabled,
 												   mirror: settings.remoteFlagLaunchValues,
 												   snapshot: .defaults))
 		settings.reset()
-	}
-
-	/// A genuine first launch has no mirror and runs on this default (AIA-0955). Open, a new install
-	/// after the production switch would still meet the priced Welcome screen and be granted a
-	/// free-access window before the dashboard value could reach it.
-	func test_payments_defaultsClosed() {
-		XCTAssertFalse(FeatureFlagKey.isPaymentsEnabled.defaultValue)
-		XCTAssertFalse(LaunchCapturedFlags.resolve(.isPaymentsEnabled, mirror: [:], snapshot: .defaults))
 	}
 
 	func test_defaultsSnapshot_usesEveryKeysDefault() {
@@ -218,16 +192,16 @@ final class FeatureFlagsTests: XCTestCase {
 	/// A snapshot built from partial remote data falls back per-key — the path taken when
 	/// ConfigCat is reachable but a flag has not been created yet.
 	func test_snapshot_missingKeyFallsBackToDefault() {
-		let sut = FeatureFlagSnapshot(values: [.isPaymentsEnabled: false])
-		XCTAssertFalse(sut.isPaymentsEnabled)
+		let sut = FeatureFlagSnapshot(values: [.isCrossDeviceAnalyticsIdentityEnabled: false])
+		XCTAssertFalse(sut.isCrossDeviceAnalyticsIdentityEnabled)
 		XCTAssertEqual(sut.isModelCatalogEnabled, FeatureFlagKey.isModelCatalogEnabled.defaultValue)
 		XCTAssertTrue(sut.isAnalyticsEnabled)
 	}
 
 	func test_snapshot_remoteValuesWin() {
-		let sut = FeatureFlagSnapshot(values: [.isModelCatalogEnabled: false, .isPaymentsEnabled: false, .isAnalyticsEnabled: true])
+		let sut = FeatureFlagSnapshot(values: [.isModelCatalogEnabled: false, .isCrossDeviceAnalyticsIdentityEnabled: false, .isAnalyticsEnabled: true])
 		XCTAssertFalse(sut.isModelCatalogEnabled)
-		XCTAssertFalse(sut.isPaymentsEnabled)
+		XCTAssertFalse(sut.isCrossDeviceAnalyticsIdentityEnabled)
 		XCTAssertTrue(sut.isAnalyticsEnabled)
 	}
 
@@ -258,8 +232,8 @@ final class StaticFeatureFlagProviderTests: XCTestCase {
 	}
 
 	func test_overrides_win() {
-		let sut = StaticFeatureFlagProvider(overrides: [.isPaymentsEnabled: false])
-		XCTAssertFalse(sut.currentSnapshot().isPaymentsEnabled)
+		let sut = StaticFeatureFlagProvider(overrides: [.isCrossDeviceAnalyticsIdentityEnabled: false])
+		XCTAssertFalse(sut.currentSnapshot().isCrossDeviceAnalyticsIdentityEnabled)
 		XCTAssertTrue(sut.currentSnapshot().isModelCatalogEnabled)
 	}
 
@@ -272,9 +246,9 @@ final class StaticFeatureFlagProviderTests: XCTestCase {
 
 	/// `refresh()` must be a no-op that never touches the network in tests.
 	func test_refresh_doesNotChangeValues() async {
-		let sut = StaticFeatureFlagProvider(overrides: [.isPaymentsEnabled: false])
+		let sut = StaticFeatureFlagProvider(overrides: [.isCrossDeviceAnalyticsIdentityEnabled: false])
 		await sut.refresh()
-		XCTAssertFalse(sut.currentSnapshot().isPaymentsEnabled)
+		XCTAssertFalse(sut.currentSnapshot().isCrossDeviceAnalyticsIdentityEnabled)
 	}
 
 	/// Its values never change, so the stream must *finish* rather than park forever —

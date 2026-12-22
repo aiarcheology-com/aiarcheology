@@ -8,17 +8,6 @@
 import Foundation
 
 extension URL {
-	/// Apple's account page for managing a subscription (cancel / change plan).
-	///
-	/// The substitute for StoreKit's in-app manage sheet on hosts that cannot present it — see
-	/// ``HostPlatform/supportsManageSubscriptionsSheet``. Lives here, and not privately in each
-	/// view, because the paywall and Settings → Account → Subscription both offer "Manage
-	/// Subscription" and must not drift to different destinations.
-	///
-	/// The hardcoded literal always parses, so the force-unwrap cannot fail.
-	// swiftlint:disable:next force_unwrapping
-	static let appleManageSubscriptions = URL(string: "https://apps.apple.com/account/subscriptions")!
-
 	/// Whether this URL names a Core ML bundle that is *already compiled* (`.mlmodelc`).
 	///
 	/// Core ML refuses to compile a compiled bundle a second time (`MLModel.compileModel(at:)` fails

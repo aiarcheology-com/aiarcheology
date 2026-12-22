@@ -170,8 +170,6 @@ struct HeadlessBackupConsentScreen: HeadlessScreen {
 		let answered: [ActionOutcome] = [
 			.route(.home, when: "the question covered the app, menu closed"),
 			.route(.drawer, when: "the question covered the open menu"),
-			.route(.paywall, when: "the question covered the paywall"),
-			.route(.gate, when: "the question covered the root gate's hold"),
 			.route(.welcome, when: "the question covered a Welcome screen"),
 			.route(.tour, when: "the question covered the tour"),
 			.route(.consent, when: "the analytics scope is still resolving")

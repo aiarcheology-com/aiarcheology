@@ -6,7 +6,7 @@
   reproduces the page block for block. The two must always say the same thing.
 -->
 <h1>Privacy Policy</h1>
-<p class="updated">Last updated: August 26, 2026</p>
+<p class="updated">Last updated: December 22, 2026</p>
 
 <p>This Privacy Policy explains how we collect, use, share, and protect your information
 when you use the <strong>ML Browser</strong> mobile application (the &ldquo;App&rdquo;) and the
@@ -42,8 +42,8 @@ is the name of the App.</p>
     phone. Nothing is uploaded while you are signed out, and nothing is uploaded for findings you
     decline to back up. Backed-up findings are <strong>not end-to-end encrypted, so we are able to
     read them</strong> &mdash; see section 3.5. Deleting your account deletes them.</li>
-  <li>To create an account and subscribe, we process your <strong>email and name</strong> (via our
-    authentication provider) and your <strong>subscription status</strong> (via Apple).</li>
+  <li>ML Browser is free. If you choose to create an account, our authentication provider
+    processes your <strong>email and name</strong>.</li>
   <li>We use a crash/diagnostics service to keep the App stable; it is configured <strong>not to
     collect personal identifiers by default</strong>.</li>
   <li>We <strong>do not sell</strong> your personal data and <strong>do not share</strong> it for
@@ -62,15 +62,15 @@ Clerk.</p>
 <p class="muted">Purpose: to create and secure your account and let you sign in. Legal basis:
 performance of a contract (GDPR Art. 6(1)(b)); for SSO, also your consent given to the provider.</p>
 
-<h3>3.2 Subscriptions &amp; purchases</h3>
-<p>Subscriptions are sold and processed by <strong>Apple</strong> through the App Store. Apple is the
-merchant of record. We receive your <strong>subscription status</strong> (active / trial / expired)
-and a pseudonymous transaction token; we <strong>do not receive your payment card details</strong>.
-The token we associate with a purchase is derived from your account identifier so we can recognize
-your subscription on your devices.</p>
-<p class="muted">Purpose: to provide the paid Service and manage your subscription. Legal basis:
-performance of a contract (Art. 6(1)(b)). Apple&rsquo;s handling of payment data is governed by
-<a href="https://www.apple.com/legal/privacy/">Apple&rsquo;s Privacy Policy</a>.</p>
+<h3>3.2 Past App Store purchases</h3>
+<p>ML Browser no longer sells subscriptions. You can browse and run detection without an
+account or a purchase. If you subscribed in an earlier version, <strong>Apple</strong> processed
+that purchase. Earlier versions could check subscription status on your device and send Apple
+a pseudonymous token derived from your account identifier when you purchased while signed in.
+We did not receive your payment card details.</p>
+<p class="muted">Earlier versions used this information to provide the service you purchased
+(performance of a contract, Art. 6(1)(b)). For information about Apple&rsquo;s handling of past
+transactions, see <a href="https://www.apple.com/legal/privacy/">Apple&rsquo;s Privacy Policy</a>.</p>
 
 <h3>3.3 Diagnostics &amp; crash reports</h3>
 <p>We use <strong>Sentry</strong> to receive crash reports and diagnostic data (such as device
@@ -177,7 +177,6 @@ it.</p>
 <h2>4. How we use your data</h2>
 <ul>
   <li>To provide, maintain, and secure the Service and your account.</li>
-  <li>To process and manage your subscription.</li>
   <li>To diagnose crashes and improve stability, performance, and features.</li>
   <li>To respond to your requests and provide support.</li>
   <li>To comply with legal obligations and enforce our terms.</li>
@@ -192,7 +191,7 @@ our behalf, and only as needed:</p>
 <table>
   <tr><th>Recipient</th><th>Purpose</th><th>Reference</th></tr>
   <tr><td>Clerk</td><td>Account &amp; authentication</td><td><a href="https://clerk.com/legal/privacy">clerk.com/legal/privacy</a></td></tr>
-  <tr><td>Apple</td><td>App distribution, subscriptions/payments, Sign in with Apple</td><td><a href="https://www.apple.com/legal/privacy/">apple.com/legal/privacy</a></td></tr>
+  <tr><td>Apple</td><td>App distribution, historical purchases, Sign in with Apple</td><td><a href="https://www.apple.com/legal/privacy/">apple.com/legal/privacy</a></td></tr>
   <tr><td>Cloudflare</td><td>Storage and delivery of the findings you back up (EU)</td><td><a href="https://www.cloudflare.com/privacypolicy/">cloudflare.com/privacypolicy</a></td></tr>
   <tr><td>Sentry</td><td>Crash &amp; diagnostics</td><td><a href="https://sentry.io/privacy/">sentry.io/privacy</a></td></tr>
   <tr><td>TelemetryDeck</td><td>Optional product analytics (only if you turn analytics on)</td><td><a href="https://telemetrydeck.com/privacy/">telemetrydeck.com/privacy</a></td></tr>
@@ -302,7 +301,7 @@ the <a href="https://ico.org.uk/">ICO</a>, and in Switzerland the
 
 <h3>10.2 United States — California (CCPA/CPRA)</h3>
 <p>In the past 12 months we may have collected these categories of personal information: identifiers
-(email, name, account/device identifiers); commercial information (subscription status); internet or
+(email, name, account/device identifiers); commercial information (past subscription status); internet or
 technical activity (diagnostic data); and, if you sign in and choose to back up your findings, your
 own content (the findings, notes and screenshots you save) together with any geolocation you typed
 into a finding yourself. We collect it for the purposes in Section 4, from you and

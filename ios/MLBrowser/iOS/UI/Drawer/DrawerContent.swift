@@ -29,7 +29,6 @@ struct DrawerContent: View {
     @EnvironmentObject private var deep: DeepState
     @EnvironmentObject private var downloader: Downloader
     @EnvironmentObject private var settings: Settings
-    @EnvironmentObject private var subscriptionState: SubscriptionState
     /// Observed rather than reached through `appState` (AIA-0536): a nested ObservableObject does
     /// not republish through its parent, so the sign-in row below would go stale the moment the
     /// session changed. Before the cut-over a sign-out unmounted this whole tree.
@@ -196,51 +195,21 @@ struct DrawerContent: View {
             findingRepository: appState.findingRepository,
             authState: authState,
             findingsSync: appState.findingsSync,
-            // The free window's end date, so the account section can say plainly what the user
-            // is on — free usage, not a trial (AIA-0556). A value rather than the state object:
-            // it is frozen at grant and cannot change while this sheet is up.
-            freeAccessEndsOn: appState.freeAccess.windowEndsOn,
-            // The days left, as an accessor rather than a value (AIA-0623): the paywall reached
-            // from Settings reads it at the moment Subscribe is tapped, and unlike the end date
-            // above this number moves — the window can run out while the sheet is open.
-            freeAccessDaysRemaining: { appState.freeAccess.windowDaysRemaining },
-            startAtManageAccount: presentation.startsAtManageAccount,
-            // The DEBUG-only reset row (AIA-0826). `nil` in Release, where the row does not
-            // exist to call it — the closure is the only thing that would carry the reset into
-            // a shipping binary, and it is not built there.
-            debugResetFreeAccess: Self.debugResetFreeAccess(appState)
+            startAtManageAccount: presentation.startsAtManageAccount
         )
             .environmentObject(settings)
             .environmentObject(chromeState)
             .environmentObject(detectionState)
-            .environmentObject(subscriptionState)
             .environmentObject(analytics)
             // AIA-0115: AppDescriptionView (pushed inside this sheet) reads remote messages,
             // and environment objects do not reliably cross a `.sheet` boundary on Mac
             // (Designed for iPad) — re-inject or its @EnvironmentObject traps. See AGENTS §3.
-            //
-            // `featureFlags` was injected here for the same reason until AIA-0455: its only
-            // reader in this subtree was SubscriptionStatusView's refund row. Nothing under
-            // Settings reads the flags now, so re-add this if that ever changes.
             .environmentObject(appState.messageCenter)
             .environment(drawer)
             .environment(tour)
             // Re-inject: custom env values don't reliably cross the sheet boundary on
             // Mac (Designed for iPad), same as \.managedObjectContext above (AIA-0385).
             .environment(\.usesRealAuth, usesRealAuth)
-    }
-    
-    /// The Settings → Debug free-access reset, or `nil` in a shipping build (AIA-0826).
-    ///
-    /// A single `#if DEBUG` here rather than one around the argument it feeds: the conditional
-    /// belongs where the decision is — whether this build has a reset at all — and keeping it out
-    /// of the initializer call leaves that call the same shape in both configurations.
-    private static func debugResetFreeAccess(_ appState: AppState) -> (() throws -> Void)? {
-        #if DEBUG
-        return { try appState.freeAccess.resetAnchorForDebugging() }
-        #else
-        return nil
-        #endif
     }
 
     /// After the import sheet finishes dismissing, open the newly imported model's settings so the
@@ -356,7 +325,7 @@ struct DrawerContent: View {
     /// The label colour for the drawer's own rows — Findings, Settings and the account footer.
     ///
     /// Stated explicitly because the app's `AccentColor` is a **deliberate neutral grey** (0.700 in
-    /// light appearance; see `PaywallView.interactiveTint`), and a `Button` label that sets no colour
+    /// light appearance), and a `Button` label that sets no colour
     /// of its own inherits it. That is why these three read as disabled while being perfectly live —
     /// AIA-0757 D1. The Add Model and `✕` buttons above escaped it only by setting `.tint(.blue)`.
     ///

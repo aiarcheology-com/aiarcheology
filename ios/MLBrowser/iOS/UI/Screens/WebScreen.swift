@@ -619,7 +619,7 @@ struct WebScreenView: View {
             guard let url else { return }
             // A shared link IS this screen's initial action, so claim it. `.onAppear` below performs
             // the default first load (onboarding / last page / home) and there is no guaranteed
-            // ordering between the two: on a FIRST mount — a link opened from behind the paywall,
+            // ordering between the two: on a FIRST mount — a link opened during onboarding,
             // which is the whole point of AIA-0657 — `onAppear` ran second and overwrote the page
             // the user had asked for with the home page. Reported from a real build; no unit test
             // reaches a SwiftUI lifecycle race.

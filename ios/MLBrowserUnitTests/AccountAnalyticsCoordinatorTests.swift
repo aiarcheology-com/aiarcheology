@@ -20,8 +20,6 @@ final class AccountAnalyticsCoordinatorTests: XCTestCase {
 	private var analytics: AnalyticsState!
 	private var authProvider: MockAuthProvider!
 	private var authState: AuthState!
-	private var subscriptionProvider: MockSubscriptionProvider!
-	private var subscriptionState: SubscriptionState!
 	/// Retained deliberately: the coordinator's behaviour lives entirely in Combine subscriptions,
 	/// so one left as a local would deallocate and stop working with no compile error.
 	private var coordinator: AccountAnalyticsCoordinator!
@@ -44,8 +42,6 @@ final class AccountAnalyticsCoordinatorTests: XCTestCase {
 	override func tearDown() async throws {
 		settings.reset()
 		coordinator = nil
-		subscriptionState = nil
-		subscriptionProvider = nil
 		authState = nil
 		authProvider = nil
 		analytics = nil
@@ -54,21 +50,15 @@ final class AccountAnalyticsCoordinatorTests: XCTestCase {
 		try await super.tearDown()
 	}
 
-	/// Builds the real graph the composition root builds: a real `AuthState` over `MockAuthProvider`
-	/// and a real `SubscriptionState` over `MockSubscriptionProvider`.
 	private func makeCoordinator(
 		auth: MockAuthProvider.Outcome = .ready,
-		accountID: String? = AccountAnalyticsCoordinatorTests.accountA,
-		subscription: MockSubscriptionProvider.Outcome = .notSubscribed
+		accountID: String? = AccountAnalyticsCoordinatorTests.accountA
 	) {
 		authProvider = MockAuthProvider(outcome: auth, accountID: accountID)
 		authState = AuthState(provider: authProvider)
-		subscriptionProvider = MockSubscriptionProvider(outcome: subscription)
-		subscriptionState = SubscriptionState(provider: subscriptionProvider, isPaymentsEnabled: true)
 		coordinator = AccountAnalyticsCoordinator(
 			analytics: analytics,
-			authState: authState,
-			subscriptionState: subscriptionState
+			authState: authState
 		)
 	}
 
@@ -183,128 +173,5 @@ final class AccountAnalyticsCoordinatorTests: XCTestCase {
 
 		XCTAssertEqual(authState.effectiveContext, .validated(Self.accountA))
 		XCTAssertEqual(tracker.calls, callsBefore)
-	}
-
-	// MARK: - subscription.activated
-
-	// MARK: - Anonymous-purchase provenance (AIA-0536)
-
-	/// Under paywall-first, buying happens before signing in — often instead of it. So an account
-	/// holding an entitlement no longer implies that account bought it, and crediting whoever signs
-	/// in next would invent a conversion.
-	func testAnonymousPurchaseThenSignIn_ReportsNoActivationForTheArrivingAccount() async {
-		makeCoordinator(auth: .signedOut, accountID: nil, subscription: .subscribed)
-		await subscriptionState.start()
-		await authState.start()
-
-		XCTAssertTrue(settings.subscriptionObservedAnonymously, "an entitlement seen while signed out is anonymous")
-
-		// B signs in afterwards and consents. Nothing about the purchase becomes theirs.
-		authProvider.setOutcomeForTesting(.ready)
-		authProvider.setAccountIDForTesting(Self.accountB)
-		await authState.refresh()
-		analytics.chooseAnalytics(enabled: true)
-
-		XCTAssertNil(settings.analyticsActivationReportedAccountHash)
-		XCTAssertFalse(tracker.events.contains(.subscriptionActivated))
-	}
-
-	/// The provenance is persisted, so a relaunch cannot forget it and re-attribute the purchase on
-	/// the next cold start.
-	func testAnonymousProvenance_SurvivesIntoANewCoordinator() async {
-		makeCoordinator(auth: .signedOut, accountID: nil, subscription: .subscribed)
-		await subscriptionState.start()
-		await authState.start()
-		XCTAssertTrue(settings.subscriptionObservedAnonymously)
-
-		// A fresh graph over the same Settings — what a relaunch produces.
-		makeCoordinator(subscription: .subscribed)
-		await subscriptionState.start()
-		await authState.start()
-		analytics.chooseAnalytics(enabled: true)
-
-		XCTAssertNil(settings.analyticsActivationReportedAccountHash)
-		XCTAssertFalse(tracker.events.contains(.subscriptionActivated))
-	}
-
-	/// **The launch-ordering trap.** Entitlement resolves before auth, so a signed-in subscriber's
-	/// entitlement lands while the context is still `.indeterminate` — indistinguishable from
-	/// anonymity if you look only at the account id. Marking provenance there would suppress every
-	/// signed-in subscriber's activation, on every launch, permanently.
-	func testSignedInSubscriberAtLaunch_IsNotMarkedAnonymousDespiteEntitlementArrivingFirst() async {
-		makeCoordinator(subscription: .subscribed)
-
-		// Deliberately the production order: entitlement first, auth second.
-		await subscriptionState.start()
-		XCTAssertFalse(settings.subscriptionObservedAnonymously, "auth had not resolved — that is not anonymity")
-
-		await authState.start()
-		analytics.chooseAnalytics(enabled: true)
-
-		XCTAssertFalse(settings.subscriptionObservedAnonymously)
-		XCTAssertTrue(tracker.events.contains(.subscriptionActivated))
-	}
-
-	/// A lapse clears the provenance: the next entitlement is a fresh purchase and must be judged on
-	/// its own, not inherited from the one it replaced.
-	func testEntitlementLapses_ClearsAnonymousProvenance() async {
-		makeCoordinator(auth: .signedOut, accountID: nil, subscription: .subscribed)
-		await subscriptionState.start()
-		await authState.start()
-		XCTAssertTrue(settings.subscriptionObservedAnonymously)
-
-		subscriptionProvider.simulateEntitlementChange(to: .notSubscribed)
-
-		XCTAssertFalse(settings.subscriptionObservedAnonymously)
-	}
-
-	/// An activation with no identity would land on the anonymous device identity and could never be
-	/// joined to the account that paid, so it must not be emitted at all.
-	func testSubscriptionActivated_EntitlementWithNoAccount_NeverFires() async {
-		makeCoordinator(auth: .signedOut, accountID: nil, subscription: .subscribed)
-
-		await subscriptionState.start()
-		await authState.start()
-
-		XCTAssertTrue(subscriptionState.isSubscribed)
-		XCTAssertNil(settings.analyticsActivationReportedAccountHash)
-		// Not even buffered — the event was never handed to analytics.
-		XCTAssertEqual(analytics.pendingPreConsentCount, 0)
-		XCTAssertTrue(tracker.calls.isEmpty)
-	}
-
-	/// Entitlement resolves before auth at launch, so the account arriving is what re-checks it.
-	/// The persisted marker is what stops every later launch reporting a fresh "activation" —
-	/// which would make the event measure retention rather than conversion.
-	func testSubscriptionActivated_ConsentedAccountHoldingEntitlement_FiresExactlyOnce() async {
-		makeCoordinator(subscription: .subscribed)
-
-		await subscriptionState.start()
-		await authState.start()
-		analytics.chooseAnalytics(enabled: true)
-
-		XCTAssertEqual(tracker.events, [.accountSignedIn, .subscriptionActivated])
-		XCTAssertNotNil(settings.analyticsActivationReportedAccountHash)
-
-		// A later re-observation of the same entitlement is not a second conversion.
-		subscriptionProvider.simulateEntitlementChange(to: .notSubscribed)
-		subscriptionProvider.simulateEntitlementChange(to: .subscribed)
-
-		XCTAssertEqual(tracker.events, [.accountSignedIn, .subscriptionActivated])
-		XCTAssertNotNil(settings.analyticsActivationReportedAccountHash)
-	}
-
-	/// The activation is driven by the entitlement, never by paywall intent — a tap on Subscribe is
-	/// not a conversion.
-	func testSubscriptionActivated_PaywallTapWithoutEntitlement_ProducesNoActivation() async {
-		makeCoordinator(subscription: .notSubscribed)
-		await subscriptionState.start()
-		await authState.start()
-		analytics.chooseAnalytics(enabled: true)
-
-		analytics.track(.subscribeTapped)
-
-		XCTAssertEqual(tracker.events, [.accountSignedIn, .subscribeTapped])
-		XCTAssertNil(settings.analyticsActivationReportedAccountHash)
 	}
 }

@@ -197,12 +197,7 @@ enum AppEnvironment {
     /// iOS-app-on-Mac install and for an iPhone restored from backup, which is fine for a
     /// cosmetic decision and was fatal for auth (AIA-0791). See `BackendEnvironment`.
     static var distributionChannel: DistributionChannel {
-		// A Simulator can contain a local StoreKit testing receipt named `receipt`.
-		// That file must never make a simulator look like an App Store install: among
-		// other things, doing so would put a simulator on the App Store branch of the
-		// debug section, Sentry sampling and StoreKit sandbox detection. It no longer
-		// touches auth — which backend a build talks to is fixed at build time by
-		// `AIA_BACKEND_ENVIRONMENT`, not inferred here (AIA-0791).
+		// A simulator receipt does not identify a distribution channel.
 		if isSimulator {
 			return .unknown
 		}
@@ -257,61 +252,6 @@ enum AppEnvironment {
     static var isAppStoreDistribution: Bool { distributionChannel == .appStore }
     static var isTestFlightLikeDistribution: Bool { distributionChannel == .testFlightLike }
 
-    /// True whenever in-app purchases run against StoreKit's sandbox / a local `.storekit` test
-    /// configuration instead of charging real money — i.e. everywhere except a genuine App Store
-    /// production install. Simulator and Debug builds are forced `true` because a local
-    /// StoreKit-test receipt is named `receipt`, which `distributionChannel` would otherwise
-    /// misread as `.appStore` (it never special-cases the simulator).
-    ///
-    /// **Currently has no callers.** Its only one was the under-construction badge, which moved to
-    /// ``showsUnderConstructionBadge`` in AIA-0458 — see there for why the two must not be the same
-    /// property. Kept because the question it answers is a real one and the answer is subtle: a
-    /// future caller asking "is this purchase for real?" should use this rather than
-    /// `!isAppStoreDistribution`, and must get "assume not" when the channel is unidentifiable.
-    /// That is the opposite of what the badge needs, which is exactly why they are separate.
-    static var purchasesUseSandbox: Bool {
-        if isSimulator || isDebugConfiguration { return true }
-        return distributionChannel != .appStore
-    }
-
-    /// Whether this build may wear the "under construction / safe to tap" decoration
-    /// (``UnderConstructionBadgeModifier``).
-    ///
-    /// Deliberately **not** ``purchasesUseSandbox``, which the badge used to read (AIA-0458). That
-    /// property answers "is this purchase real money?", and it decides by *elimination*:
-    /// `distributionChannel != .appStore`. `distributionChannel` recognises the App Store only by
-    /// finding a receipt file on disk, and Apple documents that the app receipt can be absent until
-    /// refreshed — after a restore from backup, for instance. A production install without its
-    /// receipt therefore falls through to `.unknown`, and `.unknown != .appStore` is `true`, which
-    /// put a yellow wrench on a paying customer's Subscribe button.
-    ///
-    /// This fails **closed** instead: it names the channels that are genuinely not production, and
-    /// a channel it cannot identify is treated as production. The trade is deliberate — a tester on
-    /// an unidentifiable install loses a reassurance; the alternative decorates someone's money.
-    ///
-    /// `purchasesUseSandbox` keeps its meaning untouched, because for a caller deciding whether a
-    /// purchase is real, "I don't know" must never resolve to "yes, real money".
-    static var showsUnderConstructionBadge: Bool {
-        if isSimulator || isDebugConfiguration { return true }
-        return decoratesControls(on: distributionChannel)
-    }
-
-    /// The channel half of ``showsUnderConstructionBadge``, as a pure function.
-    ///
-    /// Split out because the property is unreachable from a test: it short-circuits on
-    /// `isSimulator || isDebugConfiguration`, both compile-time `true` in every test process, so
-    /// no test can ever drive the switch below through the property. Testing the classification
-    /// therefore needs it addressable on its own — the same reason ``EntitlementTransaction``
-    /// exists for `StoreKit.Transaction`.
-    ///
-    /// Exhaustive on purpose, with no `default`: adding a channel must break the build here rather
-    /// than silently opting production into a decoration.
-    static func decoratesControls(on channel: DistributionChannel) -> Bool {
-        switch channel {
-        case .developmentLike, .testFlightLike: return true
-        case .appStore, .unknown: return false
-        }
-    }
     static var isDevelopmentLikeDistribution: Bool {
 		switch distributionChannel {
 		case .developmentLike: return true

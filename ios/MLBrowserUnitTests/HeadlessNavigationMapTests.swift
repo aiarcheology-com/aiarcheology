@@ -42,70 +42,52 @@ enum HeadlessReachableStates {
 		if decision.isSignInOfferPresented && decision.isSaveFindingPresented {
 			return "the sign-in offer and the save sheet are both up"
 		}
-		// The root gate raises a Welcome screen only while it shows the app proper, and lowers it as
-		// soon as it stops (`canPresentPromptChanged`); the headless application reconciles the gate
-		// before every decision.
-		if decision.presentedWelcome != nil && decision.display != .content {
-			return "a Welcome screen is raised while the gate does not show the app proper"
+		// Welcome is presented only as part of an armed tour.
+		if decision.isShowingIntroduction && !decision.isTourPendingOrRunning {
+			return "Welcome requires an armed tour"
 		}
-		// The hold and the wall come only before the app proper has ever shown
-		// (`RootGateDisplay.resolve`), so nothing of it has been opened or rendered yet.
 		let isSheetUp = decision.isAccountPresented || decision.isFindingsPresented || decision.isSaveFindingPresented
 			|| decision.isSignInOfferPresented
-		if (decision.display == .hold || decision.display == .wall)
-			&& (decision.isDrawerOpen || isSheetUp || decision.hasEverShownAnalyticsContent) {
-			return "the app proper is open behind a gate that has never shown it"
+		// Without mounted content there is no presenter. A question over existing
+		// content still permits an open drawer or sheet.
+		if (isSheetUp || decision.isDrawerOpen) && !decision.analyticsGateShowsContent {
+			return "browser controls cannot be presented before the browser mounts"
 		}
 		// Welcome and the tour are launch gates. A live flag change can bring the analytics
 		// question back over content while a sheet is still covering it.
-		if isSheetUp && (decision.presentedWelcome != nil || decision.isTourPendingOrRunning) {
+		if isSheetUp && (decision.isShowingIntroduction || decision.isTourPendingOrRunning) {
 			return "a sheet is up under a Welcome screen or the tour"
 		}
 		return nil
 	}
 
-	/// Every combination of the decision's inputs that `violation(of:)` allows. The Welcome screens and
-	/// the gate displays each contribute every case; a free-access prompt's days and date do not
-	/// affect the route, so one stands for all.
 	static var all: [HeadlessRouteDecision] {
-		let displays: [RootGateDisplay] = [.content, .wall, .wallOverContent, .hold]
-		let welcomes: [WelcomePresentation?] = [
-			nil,
-			.freeAccess(FreeAccessPrompt(days: 14, endsOn: Date(timeIntervalSince1970: 0))),
-			.introduction
-		]
 		let consents: [AnalyticsConsentPresentation] = [.pending, .ask, .resolved, .unavailable]
 		let flagCount = 10
 		var states: [HeadlessRouteDecision] = []
-		for display in displays {
-			for welcome in welcomes {
-				for consent in consents {
-					for bits in 0..<(1 << flagCount) {
-						let flag = { (index: Int) in bits & (1 << index) != 0 }
-						let decision = HeadlessRouteDecision(
-							isReady: true,
-							display: display,
-							presentedWelcome: welcome,
-							isDay0AcknowledgementPending: flag(0),
-							isTourPendingOrRunning: flag(1),
-							consentPresentation: consent,
-							isAskDeferredAfterSignOut: flag(2),
-							isDrawerOpen: flag(3),
-							hasEverShownAnalyticsContent: flag(4),
-							isAccountPresented: flag(5),
-							isSaveFindingPresented: flag(6),
-							isSignInOfferPresented: flag(9),
-							isFindingsPresented: flag(7),
-							isBackupConsentPending: flag(8)
-						)
-						if violation(of: decision) == nil {
-							states.append(decision)
-						}
-					}
+		for consent in consents {
+			for bits in 0..<(1 << flagCount) {
+				let flag = { (index: Int) in bits & (1 << index) != 0 }
+				let decision = HeadlessRouteDecision(
+					isReady: true,
+					isShowingIntroduction: flag(0),
+					isTourPendingOrRunning: flag(1),
+					consentPresentation: consent,
+					isAskDeferredAfterSignOut: flag(2),
+					isDrawerOpen: flag(3),
+					hasEverShownAnalyticsContent: flag(4),
+					isAccountPresented: flag(5),
+					isSaveFindingPresented: flag(6),
+					isSignInOfferPresented: flag(9),
+					isFindingsPresented: flag(7),
+					isBackupConsentPending: flag(8)
+				)
+				if violation(of: decision) == nil {
+					states.append(decision)
 				}
 			}
 		}
-		return states
+return states
 	}
 }
 
@@ -319,8 +301,6 @@ final class HeadlessNavigationMapTests: XCTestCase {
 	/// Declared moves on the app's own that no modelled input change produces, each with the reason.
 	/// Every other app move must be produced by `automaticMoves`.
 	private static let unmodelledMoves: [String: String] = [
-		"gate --> welcome": "the gate raises the owed Welcome screen in the same reconcile that lifts the hold: "
-			+ "a second input change in one decision. HeadlessWalkTests' fresh install walks it.",
 		"consent --> home": "the held question's scope resolving (consentPresentation leaving .pending) is not modelled: "
 			+ "how it resolves depends on the account a sign-in brings.",
 		"consent --> drawer": "as consent --> home, over the open menu after a sign-in.",
@@ -329,9 +309,6 @@ final class HeadlessNavigationMapTests: XCTestCase {
 		"home --> consent": "as drawer --> consent, once the sign-in offer has closed onto home."
 	]
 
-	/// Every state change the app makes by itself, from each reachable state it can happen in: access
-	/// running out or returning, the free-access window read after the hold, a sync raising the
-	/// back-up question, and `AppState` becoming ready.
 	private static func automaticMoves() -> [(change: String, from: HeadlessRouteDecision, to: HeadlessRouteDecision)] {
 		var moves: [(change: String, from: HeadlessRouteDecision, to: HeadlessRouteDecision)] = []
 		for state in HeadlessReachableStates.all {
@@ -340,22 +317,8 @@ final class HeadlessNavigationMapTests: XCTestCase {
 				body(&next)
 				moves.append((name, state, next))
 			}
-			switch state.display {
-			case .content:
-				// Once the app proper has shown, a closed window lays the wall over it, never swaps it.
-				// Also the foreground entitlement re-check (AIA-0993, `AppRuntime`): its one route
-				// effect is this display change, so it adds no edge of its own (AIA-0994).
-				change("access ran out: the window closed, or the foreground re-check found no subscription") {
-					$0.display = .wallOverContent
-				}
-			case .wall, .wallOverContent:
-				change("access returned: a subscription arrived, or the foreground re-check found one") { $0.display = .content }
-			case .hold:
-				// `.wallOverContent` cannot follow the hold, which only precedes the app proper ever
-				// showing; it is included anyway and adds no move of its own.
-				for display in [RootGateDisplay.content, .wall, .wallOverContent] {
-					change("the hold lifted to \(display)") { $0.display = display }
-				}
+			if state.route == .backupConsent && state.consentPresentation == .pending {
+				change("the analytics scope resolved with a question") { $0.consentPresentation = .ask }
 			}
 			if state.isBackupConsentPending == false {
 				change("a sync raised the back-up question") { $0.isBackupConsentPending = true }
@@ -365,8 +328,7 @@ final class HeadlessNavigationMapTests: XCTestCase {
 			// sync starts once the store opens, not once `AppState` is ready.
 			let isSheetUp = state.isAccountPresented || state.isFindingsPresented || state.isSaveFindingPresented
 				|| state.isSignInOfferPresented
-			if state.isDrawerOpen == false && isSheetUp == false && state.hasEverShownAnalyticsContent == false
-				&& state.display != .wallOverContent {
+			if state.isDrawerOpen == false && isSheetUp == false && state.hasEverShownAnalyticsContent == false {
 				var launching = state
 				launching.isReady = false
 				moves.append(("AppState became ready", launching, state))

@@ -121,7 +121,7 @@ final class BackgroundDownloadAppDelegate: NSObject, UIApplicationDelegate {
 		// than clearing a user another path may have set.
 		if let data = UserDefaults.standard.data(forKey: TargetingCoordinator.contextDefaultsKey),
 		   let context = try? JSONDecoder().decode(TargetingCoordinator.Context.self, from: data) {
-			container.featureFlagProvider.setUser(id: context.id, custom: context.custom)
+			container.featureFlagProvider.setUser(id: context.id, custom: context.custom.values)
 		}
 
 		// Cooperative cancellation between stages: when iOS expires the task, the expiration
@@ -245,50 +245,14 @@ struct MLBrowser: App {
 		#endif
 	}
 
-	/// The app behind the subscription gate (AIA-0536).
-	///
-	/// **Entitlement is the gate; signing in is not.** The auth gate used to wrap this, so nobody
-	/// reached the paywall — or the app — without an account. That inverted on #543: a paywall the
-	/// user meets before they have experienced anything is a worse ask than a sign-in wall, and the
-	/// sign-in wall was the larger 5.1.1(v) risk. Sign-in is now offered contextually instead
-	/// (`SignInSheet`), from the paywall, the drawer, Settings, and once after a finding is saved.
-	///
-	/// `AuthState` is still driven — started by `AppRuntime` once the app is ready, and kept in step
-	/// with Clerk by `.authLifecycle()` below — because analytics consent, purchase tagging and the
-	/// account UI all depend on knowing who is signed in. It just no longer decides whether the app
-	/// renders.
-	///
+	/// Account identity governs backup and optional analytics. Browsing works signed out.
 	/// `Clerk.shared` is injected only on the real-auth path; the mock path never accesses it.
 	@ViewBuilder
-	private var authGatedContent: some View {
+	private var browserContent: some View {
 		let gate = Group {
-			// Whole-app subscription gate (AIA-0343), now the root: the app proper shows while
-			// subscribed (a free trial counts) or inside the app-managed free-access window
-			// (AIA-0556); otherwise the paywall is what the user meets.
-			SubscriptionGateView(
-				subscriptionState: appState.subscriptionState,
-				authState: appState.authState,
-				freeAccess: appState.freeAccess,
-				// The tour decides *when* the day-0 paywall may land, and the repository is what
-				// lets a walled user still get their findings out (AIA-0556).
-				tour: appState.tour,
-				findingRepository: appState.findingRepository,
-				analytics: appState.analytics
-			) {
-				// Analytics consent is asked after the paywall (AIA-0447), of every entitled user —
-				// anonymous included (AIA-0536). Funnel events fired on the paywall are buffered by
-				// AnalyticsState until this choice is made, then flushed on enable.
-				//
-				// `freeAccess` is passed for the ordering, not the gating: a window granted on this
-				// launch opens the gate before the user has seen anything, so the ask waits until the
-				// paywall that explains the window has been shown (AIA-0556) — otherwise "Enable
-				// analytics?" is the first screen of a brand-new install and the tour never mounts.
+			OnboardingView(tour: appState.tour) {
 				AnalyticsChoiceGate(
 					analytics: appState.analytics,
-					freeAccess: appState.freeAccess,
-					// The tour is the third thing that can hold the consent question back, and since
-					// AIA-0567 it is the one that usually does: it now runs between the Welcome
-					// screen and this question.
 					tour: appState.tour
 				) {
 					ContentView()
@@ -325,7 +289,7 @@ struct MLBrowser: App {
 		WindowGroup {
 			Group {
 				if appState.isReady {
-					authGatedContent
+					browserContent
 				} else {
 					ProgressView(L10n.Common.loading)
 				}
@@ -334,8 +298,8 @@ struct MLBrowser: App {
 			// view tree; re-injected across sheet boundaries where needed (AIA-0385).
 			.environment(\.usesRealAuth, appState.usesRealAuth)
 			// Shared finding links (AIA-0650). Attached at the scene root because that is where iOS
-			// delivers them, and because a link must be caught whatever is on screen — including the
-			// paywall, the consent screen, and the launch spinner above.
+			// delivers them, and because a link must be caught whatever is on screen, including
+			// Welcome, analytics consent and the launch spinner above.
 			//
 			// This is the app's only `onOpenURL`, and with the activity handler below it is the whole
 			// of its URL intake. It sees every URL the app is handed. That
@@ -385,26 +349,19 @@ struct MLBrowser: App {
 				LoggingPolicy.debug("Shared finding: URL delivered via NSUserActivity", logger: .state)
 				appState.sharedFinding.handle(url)
 			}
-			// Attached above the analytics/auth/subscription gates, so a bug on the paywall or the
-			// sign-in screen is reportable too — exactly the screens a stuck user cannot get past
-			// to reach Settings (AIA-0454).
+			// Keep screenshot support reachable during onboarding and sign-in.
 			.screenshotReportOffer(
 				settings: appState.settings,
 				featureFlags: appState.featureFlags,
 				// Passed explicitly: this modifier sits outside the `.environment(\.usesRealAuth)`
 				// injection above, so its sheet cannot inherit the value.
 				usesRealAuth: appState.usesRealAuth,
-				isPaymentsSurfaceEnabled: appState.subscriptionState.isPaymentsSurfaceEnabled,
 				currentURL: { appState.browserState.currentURL?.absoluteString }
 			)
-			// Above the auth/subscription/analytics gates (AIA-0115): a remote message can appear
-			// over the paywall too. The banner is state-driven — it renders only
-			// while `messageCenter.presented != nil`, so it stays in the tree while visible.
+			// The banner stays mounted while a message is presented.
 			.appMessageBanner(
 				messageCenter: appState.messageCenter,
-				subscriptionState: appState.subscriptionState,
 				analytics: appState.analytics,
-				freeAccess: appState.freeAccess,
 				isReady: appState.isReady
 			)
 			// Asked here rather than on the findings list, because a user who never opens that
@@ -419,15 +376,14 @@ struct MLBrowser: App {
 			}
 			// A received shared finding (AIA-0650, moved here by AIA-0657). **Applied last, on
 			// purpose**: this modifier must be the outermost one in the scene so the card sits above
-			// everything — the subscription gate, the analytics gate, and also `.screenshotReportOffer`
+			// everything — Welcome, the analytics gate, and also `.screenshotReportOffer`
 			// and `.appMessageBanner` above, which are themselves applied outside the gates. "Outside
 			// the gates" and "top of the z-order" are not the same claim, and only the second one is
 			// what the ticket asks for.
 			//
 			// It used to hang off `ContentView`, i.e. *inside* both gates, so a link tapped by someone
-			// who had not yet dealt with the paywall, the welcome screen or the telemetry question was
-			// buffered and shown only afterwards — the visitor a shared link exists to attract met a
-			// wall and no finding.
+			// who had not yet dealt with the Welcome screen or the telemetry question was
+			// buffered until both were dismissed.
 			//
 			// Still an **overlay** rather than a `.sheet`, and now more so than before: as an ancestor
 			// of every sheet the app raises, a sheet here would present and immediately auto-dismiss
@@ -440,9 +396,7 @@ struct MLBrowser: App {
 
 /// What the analytics consent gate shows (AIA-0447), decided from state alone.
 ///
-/// Extracted from `AnalyticsChoiceGate` for the reason `RootGateDisplay` was: headless mode
-/// (AIA-0970) must know whether the question is on screen, and a second copy of these rules would
-/// drift. The view keeps what only a view can know — whether content has ever been shown.
+/// Headless mode and SwiftUI share the same presentation decision.
 enum AnalyticsChoiceDisplay: Equatable {
 	case choice
 	case content
@@ -450,32 +404,17 @@ enum AnalyticsChoiceDisplay: Equatable {
 
 	/// Whether the consent question must wait rather than be put to the user right now.
 	///
-	/// Three independent reasons, all of them about *when* to ask rather than whether analytics may
-	/// run: a sign-out that revealed an unanswered anonymous bucket (AIA-0536), a free-access window
-	/// granted on this launch that its Welcome screen has not introduced yet (AIA-0556), and an
-	/// onboarding tour that has not had its turn (AIA-0567). Consent fails closed while any of them
-	/// holds, so waiting costs nothing.
-	///
-	/// The third is what makes the new first-run order actually hold. Welcome's Continue releases
-	/// the second reason, and without this the consent question would land on top of the tour that
-	/// same tap starts. It is deliberately `isPendingOrRunning` and not `isActive`: on the launch
-	/// after a force-quit over the Welcome screen the tour is merely *armed* when this gate first
-	/// computes — `day0Shown` is durable, but `isDay0AcknowledgementPending` is in-memory and so
-	/// false — and an `isActive` test would flash the consent screen full-width, unmounting
-	/// `ContentView`, before the gate above had started anything.
+	/// An armed tour holds consent even before its first step or while Welcome is visible.
 	static func isAskDeferred(
 		afterSignOut: Bool,
-		isDay0AcknowledgementPending: Bool,
 		isTourPendingOrRunning: Bool
 	) -> Bool {
-		afterSignOut || isDay0AcknowledgementPending || isTourPendingOrRunning
+		afterSignOut || isTourPendingOrRunning
 	}
 
 	/// Whether the question is asked *over* content the user is already using.
 	///
-	/// Deferred asks stay silent: a sign-out is a disengagement act, and a first-run window is still
-	/// being explained. Analytics simply stays off; the question returns at the next arrival,
-	/// sign-in, explicit reset, or once the day-0 paywall has been seen.
+	/// Consent stays off during onboarding and after a sign-out that reveals an unanswered choice.
 	static func asksOverContent(
 		presentation: AnalyticsConsentPresentation,
 		hasEverShownContent: Bool,
@@ -490,42 +429,22 @@ enum AnalyticsChoiceDisplay: Equatable {
 		isAskDeferred: Bool
 	) -> AnalyticsChoiceDisplay {
 		switch presentation {
-		// Asking is a full screen only on the way *in*. Afterwards it must not replace the root:
-		// under paywall-first, signing in happens mid-session by design, and a first sign-in — or an
-		// A→B switch, or a sign-out for anyone whose anonymous bucket is unanswered — selects a new
-		// scope with no stored choice, which lands here. Swapping the root then destroys the
-		// `WKWebView` the user is looking at, along with the page, scroll position and history.
-		// Before the cut-over this was unreachable: consent could only ever be asked at launch.
-		//
-		// A deferred ask takes the same branch for a different reason: the question is not refused,
-		// it is queued behind the paywall that explains the free window, and content goes up first.
+		// Keep the browser mounted if the active account changes after first render.
 		case .ask: (hasEverShownContent || isAskDeferred) ? .content : .choice
 		case .resolved: .content
 		// Holding is only right *before* anything has been shown, and only while the wait is going
 		// to end. Afterwards the user is already in the app, and an unresolved scope is not a reason
 		// to throw them out of it — analytics simply fails closed until it resolves.
 		case .pending: hasEverShownContent ? .content : .hold
-		// **Never hold on `.unavailable`.** It means no scope can be selected *at all* — the session
-		// cannot be verified — so the wait would never end. On a cold launch in airplane mode an
-		// entitled user reaches exactly this state, and holding here would strand them on a spinner
-		// in front of an app whose features are entirely on-device. That is the lockout AIA-0536
-		// exists to remove (#532); it must not come back through the consent gate. They go in, with
-		// analytics off until a scope can be resolved.
+		// An unavailable account must not block offline browsing.
 		case .unavailable: .content
 		}
 	}
 }
 
-/// Shows the analytics choice — now after login + paywall (AIA-0447) — until the user has answered
-/// it, then renders its content. Keeping this as a distinct observed view is important: `AppState`
-/// does not republish nested objects.
-///
-/// The ask is *deferred*, never skipped, while something else has the floor: a sign-out that
-/// revealed an unanswered bucket (AIA-0536), or a free-access window granted on this launch whose
-/// paywall the user has not met yet (AIA-0556) — see ``isAskDeferred``.
+/// Defer the analytics choice through Welcome and the tour.
 private struct AnalyticsChoiceGate<Content: View>: View {
 	@ObservedObject var analytics: AnalyticsState
-	@ObservedObject var freeAccess: FreeAccessState
 
 	/// The onboarding tour, read for one bit: whether it still owes the user a turn (AIA-0567).
 	///
@@ -537,12 +456,10 @@ private struct AnalyticsChoiceGate<Content: View>: View {
 
 	init(
 		analytics: AnalyticsState,
-		freeAccess: FreeAccessState,
 		tour: TourState,
 		@ViewBuilder content: () -> Content
 	) {
 		self.analytics = analytics
-		self.freeAccess = freeAccess
 		self.tour = tour
 		self.content = content()
 	}
@@ -563,7 +480,6 @@ private struct AnalyticsChoiceGate<Content: View>: View {
 	private var isAskDeferred: Bool {
 		AnalyticsChoiceDisplay.isAskDeferred(
 			afterSignOut: analytics.isAskDeferredAfterSignOut,
-			isDay0AcknowledgementPending: freeAccess.isDay0AcknowledgementPending,
 			isTourPendingOrRunning: tour.isPendingOrRunning
 		)
 	}
@@ -600,8 +516,7 @@ private struct AnalyticsChoiceGate<Content: View>: View {
 			case .content:
 				content
 			case .hold:
-				// First-launch hold. The paywall-first cut-over owns the visual treatment —
-				// `.unavailable` should explain that a connection is needed rather than spin (#545).
+				// Wait for the initial consent scope before presenting a choice.
 				ProgressView()
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 			}

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "name": "model-toggle-roundtrip",
-  "installations": {"a": {"launch": {"flags": {"isPaymentsEnabled": true, "isFreeAccessPeriodEnabled": true, "isAnalyticsEnabled": true, "isCrossDeviceAnalyticsIdentityEnabled": false}}}},
+  "installations": {"a": {"launch": {"flags": {"isAnalyticsEnabled": true, "isCrossDeviceAnalyticsIdentityEnabled": false}}}},
   "steps": [
-    {"name": "a fresh install launches into the free-access Welcome screen", "wait": {"condition": "ready", "timeout": 120}, "expect": [{"route": "welcome"}, {"equals": {"pointer": "/state/offer", "value": "freeAccess"}}, {"equals": {"pointer": "/context/backendEnvironment", "value": "development"}}]},
-    {"name": "continue past the free-access Welcome screen", "perform": {"action": "continue"}, "expect": [{"route": "tour"}]},
+    {"name": "a fresh install launches into the Welcome screen", "wait": {"condition": "ready", "timeout": 120}, "expect": [{"route": "welcome"}, {"equals": {"pointer": "/context/backendEnvironment", "value": "development"}}]},
+    {"name": "continue past the Welcome screen", "perform": {"action": "continue"}, "expect": [{"route": "tour"}]},
     {"name": "skip the tour", "perform": {"action": "skip"}, "expect": [{"route": "consent"}]},
     {"name": "decline analytics", "perform": {"action": "deny"}, "expect": [{"route": "home"}, {"equals": {"pointer": "/context/analytics/enabled", "value": false}}]},
     {"name": "open the menu", "goto": "drawer", "capture": {"model": "/state/models/0/id"}, "expect": [{"equals": {"pointer": "/state/models/0/enabled", "value": false}}]},

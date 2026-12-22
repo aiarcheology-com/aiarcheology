@@ -22,10 +22,10 @@ the human. These are string/file patterns with no judgment call:
   `commit.gpgsign` in anything other than the documented locked-1Password fallback
 - **Entitlements:** any `*.entitlements` file, `com.apple.developer.`, `aps-environment`,
   `keychain-access-groups`, `associated-domains`
-- **Feature-flag flips:** changes to `FeatureFlags.swift` (e.g. `isPaymentsEnabled`) —
+- **Feature-flag flips:** changes to `FeatureFlags.swift` (e.g. `isAnalyticsEnabled`) —
   flipping a flag to satisfy a test is exactly the failure mode this blocks
 - **Auth-bypass tokens leaking to production:** `SIMCTL_CHILD_UI_TESTING`, `UI_TESTING`,
-  `isRunningUITests`, `MockAuthProvider`, `MockSubscriptionProvider` appearing **outside**
+  `isRunningUITests`, `MockAuthProvider` appearing **outside**
   `#if DEBUG` / test targets / the DependencyContainer test-only path
 
 On a match: **do not commit/push.** Write the finding to the state comment, show the human the

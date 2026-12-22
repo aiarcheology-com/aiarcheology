@@ -16,10 +16,8 @@ final class TargetingCoordinatorTests: XCTestCase {
 	private var defaults: UserDefaults!
 	private var gateSubject: CurrentValueSubject<AuthGate, Never>!
 	private var accountSubject: CurrentValueSubject<String?, Never>!
-	private var subscribedSubject: CurrentValueSubject<Bool, Never>!
 	private var userID: String?
 	private var isSignedIn = false
-	private var subscribed = false
 
 	override func setUp() async throws {
 		try await super.setUp()
@@ -27,10 +25,8 @@ final class TargetingCoordinatorTests: XCTestCase {
 		defaults = UserDefaults(suiteName: suiteName)
 		gateSubject = CurrentValueSubject(.checkingSession)
 		accountSubject = CurrentValueSubject(nil)
-		subscribedSubject = CurrentValueSubject(false)
 		userID = nil
 		isSignedIn = false
-		subscribed = false
 	}
 
 	override func tearDown() async throws {
@@ -78,10 +74,8 @@ final class TargetingCoordinatorTests: XCTestCase {
 		)
 		let coordinator = TargetingCoordinator(
 			identity: { [weak self] in (self?.userID, self?.isSignedIn ?? false) },
-			isSubscribed: { [weak self] in self?.subscribed ?? false },
 			authGateChanges: gateSubject.eraseToAnyPublisher(),
 			accountChanges: accountSubject.eraseToAnyPublisher(),
-			subscriptionChanges: subscribedSubject.eraseToAnyPublisher(),
 			provider: provider,
 			featureFlags: flags,
 			messageCenter: center,
@@ -108,7 +102,6 @@ final class TargetingCoordinatorTests: XCTestCase {
 
 		userID = "user_abc"
 		isSignedIn = true
-		subscribed = true
 		gateSubject.send(.ready)
 
 		guard case let .set(id, custom)? = provider.calls.last else {
@@ -116,12 +109,18 @@ final class TargetingCoordinatorTests: XCTestCase {
 		}
 		XCTAssertEqual(id, "user_abc")
 		XCTAssertEqual(custom, [
-			"appVersion": "1.5.0", "platform": "iOS", "locale": "en_US", "subscribed": "true"
+			"appVersion": "1.5.0", "platform": "iOS", "locale": "en_US"
 		])
 
 		let data = try XCTUnwrap(defaults.data(forKey: TargetingCoordinator.contextDefaultsKey))
 		let context = try JSONDecoder().decode(TargetingCoordinator.Context.self, from: data)
 		XCTAssertEqual(context.id, "user_abc")
+	}
+
+	func test_backgroundRestore_dropsRetiredTargetingAttributes() throws {
+		let saved = Data(#"{"id":"abc","custom":{"platform":"iOS","appVersion":"1.0","locale":"en_US","subscribed":"true"}}"#.utf8)
+		let context = try JSONDecoder().decode(TargetingCoordinator.Context.self, from: saved)
+		XCTAssertEqual(context.custom.values, ["platform": "iOS", "appVersion": "1.0", "locale": "en_US"])
 	}
 
 	func test_signOut_clearsUserAndPersistedContext() {
@@ -161,29 +160,6 @@ final class TargetingCoordinatorTests: XCTestCase {
 		XCTAssertEqual(provider.calls.last, .clear)
 		XCTAssertNil(defaults.data(forKey: TargetingCoordinator.contextDefaultsKey))
 
-		// A later trigger must not resurrect the cached user either.
-		subscribed = true
-		subscribedSubject.send(true)
-		XCTAssertEqual(provider.calls.last, .clear)
-	}
-
-	/// Subscription entitlement moves independently of the auth gate and must retarget too.
-	func test_subscriptionChange_retargetsWithUpdatedAttribute() {
-		let provider = RecordingFlagProvider()
-		let (coordinator, _) = makeSUT(provider: provider)
-		_ = coordinator
-
-		userID = "user_abc"
-		isSignedIn = true
-		gateSubject.send(.ready)
-
-		subscribed = true
-		subscribedSubject.send(true)
-
-		guard case let .set(_, custom)? = provider.calls.last else {
-			return XCTFail("expected a set call, got \(provider.calls)")
-		}
-		XCTAssertEqual(custom["subscribed"], "true")
 	}
 
 	/// Review finding #2 (the mainline flow): sign-in must re-run message visibility immediately —
@@ -204,10 +180,8 @@ final class TargetingCoordinatorTests: XCTestCase {
 		)
 		let coordinator = TargetingCoordinator(
 			identity: { [weak self] in (self?.userID, self?.isSignedIn ?? false) },
-			isSubscribed: { false },
 			authGateChanges: gateSubject.eraseToAnyPublisher(),
 			accountChanges: accountSubject.eraseToAnyPublisher(),
-			subscriptionChanges: subscribedSubject.eraseToAnyPublisher(),
 			provider: provider,
 			featureFlags: flags,
 			messageCenter: center,
@@ -250,10 +224,8 @@ final class TargetingCoordinatorTests: XCTestCase {
 		)
 		let coordinator = TargetingCoordinator(
 			identity: { (auth.accountIdentifier, auth.isSignedIn) },
-			isSubscribed: { false },
 			authGateChanges: authState.$gate.eraseToAnyPublisher(),
 			accountChanges: authState.$accountIdentifier.eraseToAnyPublisher(),
-			subscriptionChanges: subscribedSubject.eraseToAnyPublisher(),
 			provider: provider,
 			featureFlags: flags,
 			messageCenter: center,
@@ -332,9 +304,6 @@ final class TargetingCoordinatorTests: XCTestCase {
 		XCTAssertNil(defaults.data(forKey: TargetingCoordinator.contextDefaultsKey))
 	}
 
-	/// AIA-0522: the switch fails validation offline straight from `.ready`, so the gate *does*
-	/// move (to `.offline`) after the account was withdrawn — and a later entitlement change fires
-	/// too. Neither may re-target from the backend, which already reports the unvalidated B.
 	func test_accountSwitch_failingOfflineFromReady_staysClearedAcrossLaterTriggers() async {
 		let accountA = "user_A"
 		let accountB = "user_B"
@@ -348,8 +317,6 @@ final class TargetingCoordinatorTests: XCTestCase {
 		await authState.refresh()
 		XCTAssertEqual(authState.gate, .offline)
 		XCTAssertNil(authState.accountIdentifier)
-
-		subscribedSubject.send(true)
 
 		XCTAssertEqual(provider.calls.last, .clear, "neither A (gone) nor B (not validated) may be targeted")
 		XCTAssertFalse(provider.calls.contains { if case .set(accountB, _) = $0 { return true }; return false })
@@ -383,7 +350,6 @@ final class TargetingCoordinatorTests: XCTestCase {
 
 		auth.setAccountIDForTesting(accountB)
 		await authState.refresh()
-		subscribedSubject.send(true)
 
 		XCTAssertEqual(provider.calls.last, .clear, "B was never validated")
 		XCTAssertFalse(provider.calls.contains { if case .set(accountB, _) = $0 { return true }; return false })

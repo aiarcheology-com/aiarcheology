@@ -114,7 +114,7 @@ final class SupportRequestTests: XCTestCase {
 	func testCategories_AreTheSixSpecified() {
 		XCTAssertEqual(
 			Set(SupportCategory.allCases.map(\.rawValue)),
-			["bug", "purchase", "account", "featureRequest", "privacy", "other"],
+			["bug", "account", "featureRequest", "privacy", "other"],
 			"AIA-0440 specifies exactly these; the rawValues are the support inbox's filter contract"
 		)
 	}
@@ -407,27 +407,5 @@ final class SupportMailUnavailableCopyTests: XCTestCase {
 				.iOSBefore18
 			}
 		XCTAssertEqual(SupportMailUnavailableCopy.MailSetupPlatform.current, expected)
-	}
-
-	/// Payments off withdraws the purchase category from the picker (AIA-0955); payments on offers
-	/// every category, and nothing else is withdrawn either way.
-	func testOfferedCategories_withholdPurchaseOnlyWhilePaymentsAreOff() {
-		XCTAssertEqual(SupportCategory.offered(isPaymentsSurfaceEnabled: true), SupportCategory.allCases)
-		XCTAssertEqual(
-			SupportCategory.offered(isPaymentsSurfaceEnabled: false),
-			SupportCategory.allCases.filter { $0 != .purchase }
-		)
-	}
-
-	/// The payments-off deletion dialog keeps its irreversibility and device note but never
-	/// mentions a subscription (AIA-0955).
-	func testDeleteConfirmation_paymentsOff_dropsTheBillingSentence() {
-		let off = DeleteAccountView.confirmationMessage(isPaymentsSurfaceEnabled: false)
-		XCTAssertFalse(off.contains(L10n.Auth.Account.Delete.messageBilling))
-		XCTAssertTrue(off.contains(L10n.Auth.Account.Delete.footer))
-		XCTAssertTrue(off.contains(L10n.Auth.Account.Delete.deviceNote))
-
-		let on = DeleteAccountView.confirmationMessage(isPaymentsSurfaceEnabled: true)
-		XCTAssertTrue(on.contains(L10n.Auth.Account.Delete.messageBilling))
 	}
 }

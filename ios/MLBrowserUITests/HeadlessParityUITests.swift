@@ -40,7 +40,6 @@ final class HeadlessParityUITests: UITestCase {
 		"account": [AID.signInSheetCancel, AID.settingsDismiss, manageAccountRow],
 		"findings": [AID.findingsDismiss],
 		"save-finding": [AID.saveFindingSave],
-		"paywall": [AID.paywallContent],
 		"backup-consent": [AID.backupConsentConfirm]
 	]
 
@@ -56,7 +55,6 @@ final class HeadlessParityUITests: UITestCase {
 	private static let signOutRow = "clerk.userProfile.row.signOut"
 	private static let manageAccountRow = "clerk.userProfile.row.manageAccount"
 
-	private var launchedAt = Date()
 	private var lastRecorded: String?
 	/// Set by the sign-in flow, so a run that failed mid-way still leaves the Clerk session signed out.
 	private var signsOutOnTearDown = false
@@ -118,27 +116,11 @@ final class HeadlessParityUITests: UITestCase {
 		])
 	}
 
-	func test_paywallOverOpenFindings() throws {
-		let scenario = try loadScenario("parity-paywall-over-sheet")
-		let endsIn = try XCTUnwrap(scenario.freeAccessEndsIn, "the paywall flow needs launch.freeAccessEndsIn")
-		launchApp(for: scenario)
-		run(scenario, steps: [
-			{ _ in },
-			{ _ in self.tap(AID.tourSkip) },
-			{ _ in self.tap(AID.analyticsChoiceNotNow) },
-			{ _ in self.tap(AID.cpu) },
-			{ _ in self.tap(AID.drawerFindings) },
-			{ _ in self.waitForExpiry(endsIn: endsIn) },
-			{ _ in self.tap(AID.findingsDismiss) }
-		])
-	}
-
 	// MARK: Scenario
 
 	private struct Scenario {
 		let name: String
 		let flags: [String: Bool]
-		let freeAccessEndsIn: Int?
 		let steps: [Step]
 	}
 
@@ -188,20 +170,18 @@ final class HeadlessParityUITests: UITestCase {
 		return Scenario(
 			name: name,
 			flags: launch["flags"] as? [String: Bool] ?? [:],
-			freeAccessEndsIn: (launch["freeAccessEndsIn"] as? NSNumber)?.intValue,
 			steps: steps
 		)
 	}
 
 	/// The scenario's launch, mapped onto the UI-test launch configuration: its flags, the tour armed,
-	/// the analytics question unanswered, no subscription, and signed out (mock auth) unless the flow
+	/// the analytics question unanswered, and signed out (mock auth) unless the flow
 	/// signs in for real.
 	private func launchApp(for scenario: Scenario, usesRealAuth: Bool = false, loadsLocalFixture: Bool = false) {
 		var config = LaunchConfig()
 		config.featureFlagOverrides = scenario.flags
 		config.startOnboardingTour = true
 		config.analyticsScenario = .prompt
-		config.freeAccessEndsInSeconds = scenario.freeAccessEndsIn
 		if usesRealAuth {
 			config.usesRealAuth = true
 		}
@@ -209,10 +189,7 @@ final class HeadlessParityUITests: UITestCase {
 			config.pageScenario = .localFixture
 			config.fixtureName = "uitest_page"
 		}
-		launch(config, mockAuthGate: usesRealAuth ? nil : "signedOut", mockSubscription: "notSubscribed")
-		// After `launch` returns: the app seeds the window during its own init, before that, so the
-		// window ends no later than `launchedAt + freeAccessEndsIn`.
-		launchedAt = Date()
+		launch(config, mockAuthGate: usesRealAuth ? nil : "signedOut")
 	}
 
 	/// Runs the closures, one per scenario step, recording the topmost route after each step that
@@ -293,17 +270,7 @@ final class HeadlessParityUITests: UITestCase {
 		return described
 	}
 
-	/// The one screen a set of hittable probes names, or `nil` when it names none or several.
-	///
-	/// Two tiers, and only two. The app proper (``baseRoutes``: home, or the drawer) is beneath every
-	/// overlay and every sheet by construction: the Welcome screen and the paywall are overlays on the
-	/// root gate's content, the consent card on the analytics gate's, the tour on `ContentView`, the
-	/// back-up card at the scene root, and sheets are presented above all of them. Not every overlay
-	/// hides what it covers from XCUITest, so the app proper can stay hittable beneath one; this rule
-	/// discounts it while any other probe is hittable. That is all it encodes. Among the overlays and
-	/// sheets there is no order: two of them hittable at once names no screen and fails, so the test
-	/// still checks the stacking it exists for (a sheet against the paywall, the back-up question, the
-	/// consent card, the Welcome screen or the tour).
+	/// The topmost presentation determines the route, even when underlying controls are hittable.
 	private static func topmost(of routes: Set<String>) -> String? {
 		let covering = routes.subtracting(baseRoutes)
 		if covering.isEmpty {
@@ -312,11 +279,7 @@ final class HeadlessParityUITests: UITestCase {
 		return covering.count == 1 ? covering.first : nil
 	}
 
-	/// The routes whose probe is hittable now, and a table of every probe that exists.
-	///
-	/// Each probe is queried on its own. A whole-app `snapshot()` is no shortcut: with the drawer open
-	/// it leaves out everything outside the drawer's `.isModal` panel, the paywall laid over it
-	/// included, although a query finds that paywall and reports it hittable.
+	/// Use explicit identifiers because modal panels can hide their siblings from the accessibility tree.
 	private func hittableRoutes() -> (routes: Set<String>, table: String) {
 		var routes = Set<String>()
 		var rows: [String] = []
@@ -497,15 +460,4 @@ final class HeadlessParityUITests: UITestCase {
 		tap(AID.saveFindingSave)
 	}
 
-	/// `access-ended`: the window was seeded to end `endsIn` seconds after launch, so wait until then
-	/// plus slack. A paywall already on top means it ended before the flow reached this step.
-	private func waitForExpiry(endsIn: Int) {
-		if Self.topmost(of: hittableRoutes().routes) == "paywall" {
-			return XCTFail("expiry fired too early; raise freeAccessEndsIn")
-		}
-		let remaining = launchedAt.addingTimeInterval(TimeInterval(endsIn) + 10).timeIntervalSinceNow
-		if remaining > 0 {
-			Thread.sleep(forTimeInterval: remaining)
-		}
-	}
 }

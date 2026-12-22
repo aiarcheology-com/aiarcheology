@@ -16,7 +16,6 @@ Sentry's error tracking), **not** Firebase (heaviest privacy footprint).
 
 **What analytics is not:**
 - **Sentry** = crashes and diagnostics (*things broke*). Kept; no overlap.
-- **RevenueCat** (#349) = subscription/billing metrics. This covers general app usage only.
 - **Battery/performance attribution.** TelemetryDeck is an event counter, **not a profiler**
   — it can say *that* detection ran, never which function drained the battery. That job
   belongs to Sentry profiling, MetricKit, and Xcode Organizer, in a separate ticket.
@@ -34,7 +33,7 @@ works.
 
 ```text
 first launch → ConfigCat availability ON
-    → SubscriptionGateView (Welcome on day 0; the paywall once the window is spent)
+    → Welcome (once)
     → onboarding tour
     → notice (default OFF: "Enable analytics" / "Not now")
     → active choice to enable → TelemetryDeck.initialize(...)   ← first time the SDK exists
@@ -44,31 +43,13 @@ first launch → ConfigCat availability ON
 **The withdrawal control lives on About the app, under Privacy** (AIA-0626), beside the Privacy
 Policy, with the footer stating the collection limits. It is no longer in Settings' own sections.
 
-**The notice renders *after* the subscription gate** (AIA-0447), of every user who reaches the app
-— anonymous included (AIA-0536), and since AIA-0556 unentitled too, because a free-access window
-opens the gate without a purchase. Funnel events fired before the choice are buffered in memory by
-`AnalyticsState` until it is made, then flushed on enable and discarded on decline, so nothing leaves
-the device before consent. `MLBrowser.swift` nests
-`SubscriptionGateView { AnalyticsChoiceGate { ContentView } }`.
+The choice follows Welcome and the first tour. `AnalyticsChoiceGate` waits while the tour is
+armed or running, including a relaunch after interruption. An unresolved or unavailable
+account never grants consent. A sign-out can defer an unanswered anonymous choice.
 
-That buffer now carries more than it used to. The question is **deferred** while a window granted on
-this launch has not yet been explained by its Welcome screen, and while the onboarding tour is still
-owed a turn — otherwise "Enable analytics?" is the first screen of a brand-new install, or it lands
-on top of the tour that Welcome's Continue just started — so a first run buffers the grant,
-`welcome.shown`, the Continue that hands the screen over, and however the tour ends, all before
-anyone has answered.
-
-The bound of 16 is unchanged; the reason it holds is not, and that is worth stating because the old
-reason was written down here. It used to be "the consent gate takes the screen the moment the
-deferral lifts, so nothing can accumulate behind it". A tour abandoned mid-step — backgrounded, never
-finished or skipped — breaks that: the user is inside the app, using it, with the buffer still open,
-and `model.imported` and `detection.session_summary` both fire from in there. So payload-free events
-are now collapsed to one occurrence on append, which caps the funnel stages at one entry each, and
-overflow evicts the newest *volume* event rather than either end of the buffer. Neither naive policy
-works: dropping the oldest evicts `free_access.window_granted`, the denominator every later stage is
-read against, and dropping the newest admits nothing once full — which bites hardest at a cold hard
-wall, the one surface that mounts no consent gate at all, where it would throw away the
-`subscribe.tapped` that converted.
+`AnalyticsState` holds at most 16 pre-consent events in memory. Payload-free events collapse
+to one occurrence each. Overflow removes the newest volume event. A decline discards pending
+events, and an opt-in can release events only within the same consent scope.
 
 ### Consent is scoped, and there are exactly two scopes
 
@@ -93,104 +74,21 @@ session is never a boundary (events recorded before any scope existed cannot bel
 scope), and the detection count is *spent* under the outgoing scope rather than discarded, which
 makes the summary one-per-scope-stint rather than one-per-session.
 
-### Consequence: the acquisition funnel is still not a rate
+## Current events
 
-Consent now sits behind the paywall only, not behind sign-in as well, so the population asked is
-"everyone entitled" rather than "everyone entitled *and* signed in". That is wider than before but
-still not the top of a funnel: a user who sees the price and leaves is never asked, so pre-purchase
-drop-off remains structurally invisible.
+All event names have the `com.aiarcheology.` prefix.
 
-**Do not build a conversion dashboard on these stages.** `subscription.activated` is useful as
-conversion *timing* for an account, never as a conversion *rate*.
+| Signal | Meaning |
+|-|-|
+| `account.signed_in` | A validated sign-in, deduplicated by the stored account hash when account identity is enabled |
+| `onboarding.tour_completed` and `onboarding.tour_skipped` | First-run outcomes only. An interrupted tour emits neither. Replay is excluded. |
+| `model.imported` | Acquisition source only |
+| `detection.session_summary` | Bucketed run count |
+| `cloud_sync.enabled` | First successful sync for an account |
+| `cloud_sync.quota_blocked` | Upload blocked by quota |
 
-Two further limits under paywall-first:
-
-- **Anonymous users emit neither *account* funnel event.** `account.signed_in` and
-  `subscription.activated` are both once-per-account and require one, so an entitled user who never
-  signs in contributes to neither. They do still emit everything else once they consent — the
-  buffered paywall events, model imports, detection summaries — so this is a gap in the funnel
-  stages specifically, not in analytics as a whole.
-- **An anonymous purchase is never credited to a later sign-in.** An entitlement first observed with
-  nobody signed in is marked anonymous *persistently*, and `subscription.activated` refuses to fire
-  for it — otherwise buying-then-signing-in, which is now the normal shape, would be reported as that
-  account's conversion. See `AUTH-SUBSCRIPTION.md`.
-
-## Planned events
-
-| Event | Payload | Why |
-|-|-|-|
-| session / lifecycle | none (SDK automatic) | DAU/MAU, retention |
-| detection session summary | bucketed run count (1–5, 6–20, 20+) | core feature usage |
-| paywall shown | none | funnel top, for the screen that asks for money — see the discontinuity note below |
-| subscribe tapped | none | purchase intent billing data can't see |
-| account signed in | none | funnel stage; fired once per account, not per launch |
-| subscription activated | none | conversion **timing**, not rate — see the degeneracy note above. Fired on the first observation that an account holds an active entitlement, deduplicated per account. A paywall tap structurally cannot trigger it |
-| model imported / downloaded | source category (enum) | catalog vs import usage |
-| free access: window granted | none | top of the free-period funnel. Once per install by construction — a window can only be granted where no anchor exists — and reported only for a grant whose durable write landed |
-| welcome shown | none | the day-0 screen went up. Emitted where the once-per-window marker is written, so it cannot out-number the screen. This is the stage `paywall.shown` used to carry — see the discontinuity note below |
-| free access: continue tapped | none | declined to subscribe *for now*. Fired from the button alone, because the same dismissal path also runs when the user buys from that screen or the tour takes it back |
-| onboarding: tour completed | none | first-run onboarding reached its last step. The tour now sits between the Welcome screen and the consent question, so its drop-off is the first-run metric |
-| onboarding: tour skipped | none | the same stage, taken by the Skip button. Counted apart because "left early" and "saw all of it" are different answers |
-| free access: window expired | none | the free period ran out without a purchase. Deduplicated **durably and per device** (`analyticsFreeAccessExpiryReported`): expiry is a fact re-observed on every later launch, not an act, so an unguarded report would be a launch counter |
-| free access: forfeit confirm shown | none | a purchase was about to forfeit an open window and the confirmation was raised (AIA-0623). It counts the *raise*, because nothing can observe whether SwiftUI actually presented the alert — and this is the one confirmation in the app no automated test can drive, since the Subscribe button needs a real StoreKit `Product` the UI-test mock cannot supply. **Read the raise-without-answer gap as a prompt to look, not as a verdict** — see the caveat below |
-| free access: keep days tapped | none | the user read that confirmation and kept their remaining free days: the difference between backing out of *our* alert and cancelling Apple's sheet, which is the cost measurement for inserting a confirmation in front of a purchase. Bounded above by `forfeit_confirm_shown`, which is bounded above by `subscribe.tapped` |
-
-**The forfeit-confirmation pair has one known blind spot.** A user who chooses Subscribe Anyway and
-then cancels Apple's own sheet leaves a raise with nothing after it, exactly as a confirmation that
-failed to present would. So `forfeit_confirm_shown` ≫ `keep_days_tapped` is consistent both with an
-alert that never appeared and with ordinary StoreKit cancellations; go and look before concluding
-anything.
-
-It used to have a second, larger one, and the reason it does not is worth recording. The
-confirmation is an **`.alert`**, not a `.confirmationDialog`: an action sheet presents as a popover
-on iPad and the system omits cancel-role actions from popovers, so "Keep My Free Days" would not
-have been rendered for iPad users at all — they would have kept their days by tapping outside,
-firing no action, and this count would have been structurally short by a whole device family. An
-alert renders both actions everywhere, so the only remaining way to leave without answering is to
-leave the app.
-
-The free-access stages carry no dates and no day counts. The window's numbers are a per-install
-timestamp; a funnel needs the stage, not the calendar.
-
-**`com.aiarcheology.paywall.shown` changed meaning in AIA-0567 without changing its name.** It used
-to fire for the day-0 screen as well as the wall; day 0 is now `WelcomeView`, which is deliberately
-**not** a purchase screen and does not emit it — putting it there would count a screen that offers
-nothing to buy as an impression of the offer. So the event loses roughly its entire day-0 population
-while keeping its identifier, and any series spanning the release reads as a collapse that never
-happened. `welcome.shown` carries that population instead. Break the series at the release, or
-compare `paywall.shown + welcome.shown` against the old figure.
-
-**`tour_completed + tour_skipped` does not reconcile against `free_access.continue_tapped` in
-either direction**, and neither gap is event loss.
-
-It can fall *short*: a tour ends by being finished or by being skipped, and a user who force-quits
-mid-step does neither — the abandoned run emits nothing and the tour re-arms. Read that as
-abandonment.
-
-It can also *exceed*, which is the less obvious half. `welcome.shown` is written when the screen is
-raised, but `continue_tapped` only when the button is pressed, so a force-quit while the Welcome
-screen is on display leaves a durable marker and no tap. The next launch suppresses the Welcome
-screen, starts the armed tour anyway, and reports a terminal event — a tour stage with no Continue
-before it. The hard-wall-then-restore path produces the same orphan. Both are correct behaviour, so
-do not treat `tour_completed > continue_tapped` as instrumentation drift.
-
-Both tour events describe **first runs only**. Settings → Replay terminates through the same methods
-and is deliberately excluded — counting replays would let the stage out-number
-`free_access.window_granted`, which is once per window by construction, and a funnel stage that can
-exceed its own denominator is not a stage.
-
-And the whole first-run funnel — grant, welcome, Continue, tour ending — happens **before the
-consent question is asked**. All of it is buffered, and a buffer is flushed only if the user then
-enables analytics and discarded if they decline. These numbers therefore describe consenting users,
-not installs, and cannot be read as a first-run rate for the population as a whole.
-
-`window_expired` says nothing about what happens next. A subscription bought at that wall gets
-whatever provenance the entitlement observer assigns it, and with nobody signed in that is
-**anonymous** and stays anonymous — a free period ending is not evidence of who owns the purchase
-that followed it.
-
-Detection is aggregated **per session**, never per run — a per-run signal on a
-continuously-detecting browser would exhaust the ~100k signals/month free tier by itself.
+First-run totals describe consenting users. Older event names may remain in historical
+reports. Current clients send no purchase or access-window events.
 
 ## Privacy: what is actually sent
 
@@ -271,12 +169,12 @@ verify the integration from a simulator without shipping.
 - [x] `TelemetryDeck/SwiftSDK` 2.14.1 (product `TelemetryDeck`, not legacy `TelemetryClient`)
 - [x] Provider-neutral app API; TelemetryDeck is a replaceable adapter
 - [x] `isAnalyticsEnabled` ConfigCat master switch (live, default ON)
-- [x] Notice before the gates; `initialize` only after active enablement
+- [x] Analytics choice after onboarding, with SDK initialization only after active enablement
 - [x] The "Share usage data" switch mirrors it (withdrawable while the feature is available)
 - [ ] **Network-level test: toggle off ⇒ zero egress, including lifecycle signals.** Pair it
       with the on-case — a zero-egress assertion passes trivially if signals never send.
-- [ ] `privacypolicy.html` rewritten — the current "no advertising or analytics SDKs" claim
-      (`:73`) becomes false the moment this ships. Must land *with* the code.
+- [ ] Verify the [bundled policy](../ios/MLBrowser/iOS/Documents/privacypolicy.html) and
+      the published policy describe the same optional analytics and consent scope.
 - [ ] Verify TelemetryDeck's data-processing location for the §6 transfers section
       (a German GmbH does not by itself prove EU-only hosting)
 - [ ] Separate by-hand ticket: WordPress privacy page 165 + App Store privacy label

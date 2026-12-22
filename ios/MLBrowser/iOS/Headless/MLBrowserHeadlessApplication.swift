@@ -26,9 +26,6 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 	/// Whether this process runs a crash reporter that sends events: the reporter actually in use,
 	/// never the build's DSN (AIA-0991). ProjectTool (`MLBrowserHeadless.refusal`) refuses a process that says `true`.
 	private let crashReporting: Bool
-	/// The root gate's orchestration — the object `SubscriptionGateView` runs on, one per window. The
-	/// headless build has exactly one window, so it owns exactly one.
-	private let gate: SubscriptionGateCoordinator
 	/// `AnalyticsChoiceGate`'s memory of having rendered its content, kept here because it is
 	/// `@State` in the view.
 	private var hasEverShownAnalyticsContent = false
@@ -41,12 +38,6 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 		self.parts = parts
 		self.launchOptions = launchOptions
 		self.crashReporting = crashReporting
-		self.gate = SubscriptionGateCoordinator(
-			subscriptionState: parts.subscriptionState,
-			freeAccess: parts.freeAccess,
-			tour: parts.tour,
-			analytics: parts.analytics
-		)
 		self.capture = StagedImageCapture(
 			deep: parts.deep,
 			settings: parts.settings,
@@ -92,9 +83,7 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 	func currentScreen() -> any HeadlessScreen {
 		switch routeDecision().route {
 		case .launching: return HeadlessLaunchingScreen()
-		case .gate: return HeadlessGateScreen(inputs: gateInputs())
-		case .paywall: return HeadlessPaywallScreen(subscriptionState: parts.subscriptionState, freeAccess: parts.freeAccess)
-		case .welcome: return HeadlessWelcomeScreen(gate: gate)
+		case .welcome: return HeadlessWelcomeScreen(tour: parts.tour)
 		case .tour: return HeadlessTourScreen(tour: parts.tour)
 		case .consent: return HeadlessConsentScreen(analytics: parts.analytics)
 		case .home: return HeadlessHomeScreen(chromeState: parts.chromeState, capture: capture)
@@ -129,7 +118,7 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 			"isReady": .bool(parts.isReady()),
 			"backendEnvironment": .string(BackendEnvironment.current.rawValue),
 			"launchOptions": launchOptions,
-			"gate": gateInputs(),
+			"onboarding": onboardingState(),
 			// Whether analytics is actually on: the user's answer applied under the live flag. Never
 			// more than this one Bool.
 			"analytics": ["enabled": .bool(parts.analytics.isAnalyticsEnabled)],
@@ -146,14 +135,10 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 
 	func waitConditions() -> [WaitCondition] {
 		let parts = parts
-		let gate = gate
 		let findingID = ParameterSpec("id", .string, summary: "The finding id, from the findings list or save's result.")
 		return [
 			WaitCondition("ready", summary: "The app finished launching.") { _ in
 				parts.isReady()
-			},
-			WaitCondition("access-ended", summary: "The root gate walls the app: free access and subscription are both over.") { _ in
-				gate.display == .wall || gate.display == .wallOverContent
 			},
 			WaitCondition(
 				"model-loaded",
@@ -205,19 +190,17 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 	/// on this render.
 	///
 	/// Only once `AppState` is ready: the gate views are not mounted before that
-	/// (`MLBrowser.authGatedContent`), so nothing may be raised, remembered or started earlier.
+	/// (`MLBrowser.browserContent`), so nothing may be raised, remembered or started earlier.
 	private func routeDecision() -> HeadlessRouteDecision {
 		let isDrawerOpen = parts.chromeState.presentedSideMenu
 		// The drawer view's own sheets; `AppChromeState` dismisses them whenever the drawer closes.
 		let presentation = parts.chromeState.drawerPresentation
 		if parts.isReady() {
-			gate.reconcile()
+			parts.tour.beginOnboarding()
 		}
 		let decision = HeadlessRouteDecision(
 			isReady: parts.isReady(),
-			display: gate.display,
-			presentedWelcome: gate.presentedPrompt,
-			isDay0AcknowledgementPending: parts.freeAccess.isDay0AcknowledgementPending,
+			isShowingIntroduction: parts.tour.isShowingIntroduction,
 			isTourPendingOrRunning: parts.tour.isPendingOrRunning,
 			consentPresentation: parts.analytics.consentPresentation,
 			isAskDeferredAfterSignOut: parts.analytics.isAskDeferredAfterSignOut,
@@ -237,66 +220,12 @@ final class MLBrowserHeadlessApplication: HeadlessFeatures {
 
 	/// The inputs every gate route depends on, reported with every response so a client can see why
 	/// the app is where it is — and notice when a default it relied on has moved.
-	private func gateInputs() -> JSONValue {
-		let subscription = parts.subscriptionState
-		let freeAccess = parts.freeAccess
-		return [
-			"isPaymentsSurfaceEnabled": .bool(subscription.isPaymentsSurfaceEnabled),
-			"isSubscribed": .bool(subscription.isSubscribed),
-			"freeAccess": .string(freeAccess.availability.headlessName),
-			"welcomeDue": .bool(gate.dueWelcome != nil),
-			"display": .string(gate.display.headlessName),
-			"welcome": gate.presentedPrompt.map { .string($0.headlessName) } ?? .null,
-			"isDay0AcknowledgementPending": .bool(freeAccess.isDay0AcknowledgementPending),
+	private func onboardingState() -> JSONValue {
+		[
+			"showingIntroduction": .bool(parts.tour.isShowingIntroduction),
 			"tourPendingOrRunning": .bool(parts.tour.isPendingOrRunning),
 			"consent": .string(parts.analytics.consentPresentation.headlessName)
 		]
-	}
-}
-
-extension SubscriptionGateCoordinator {
-	/// Everything `SubscriptionGateView`'s `onChange` handlers would do on this render, for a build
-	/// with no view to render (AIA-0976). Headless and Debug only: the app never calls it — its view
-	/// calls each handler when its own value changes.
-	///
-	/// The level form of those edge-triggered handlers, and equivalent to them because each is
-	/// guarded or idempotent: a raise needs a presentable screen, none up and one due; a lowering
-	/// needs one up that can no longer be presented, and one is only ever put up while it can be;
-	/// `TourState.startIfArmed()` does nothing twice. Repeated until nothing moves, as a handler's
-	/// effect is another render.
-	func reconcile() {
-		for _ in 0..<8 {
-			let before = ReconcileSnapshot(self)
-			displayChanged(to: display)
-			canPresentPromptChanged(to: canPresentPrompt)
-			duePromptChanged()
-			introductionOwedChanged()
-			welcomeClaimsChanged()
-			if ReconcileSnapshot(self) == before { return }
-		}
-		LoggingPolicy.error("Headless gate reconcile did not settle", logger: .lifecycle)
-	}
-
-	/// What the handlers can move.
-	private struct ReconcileSnapshot: Equatable {
-		let display: RootGateDisplay
-		let canPresentPrompt: Bool
-		let presentedPrompt: WelcomePresentation?
-		let hasEverShownContent: Bool
-		let isTourPendingOrRunning: Bool
-		let isTourActive: Bool
-		let isWelcomePresented: Bool
-
-		@MainActor
-		init(_ gate: SubscriptionGateCoordinator) {
-			display = gate.display
-			canPresentPrompt = gate.canPresentPrompt
-			presentedPrompt = gate.presentedPrompt
-			hasEverShownContent = gate.hasEverShownContent
-			isTourPendingOrRunning = gate.tour.isPendingOrRunning
-			isTourActive = gate.tour.isActive
-			isWelcomePresented = gate.freeAccess.isWelcomePresented
-		}
 	}
 }
 
@@ -309,70 +238,23 @@ struct HeadlessLaunchingScreen: HeadlessScreen {
 	func actions() -> [HeadlessAction] { [] }
 }
 
-/// The root gate's hold while the free-access window is still being read: the gate renders a
-/// spinner and there is nothing to do but wait.
-@MainActor
-struct HeadlessGateScreen: HeadlessScreen {
-	let inputs: JSONValue
-	var route: Route { "gate" }
-	func state() -> JSONValue { inputs }
-	func actions() -> [HeadlessAction] { [] }
-}
-
-/// The paywall as the root gate shows it. No actions: purchasing needs a real App Store purchase
-/// sheet, and restoring would raise the App Store sign-in, so neither is automatable. The headless
-/// build does not drive `PaywallView`, so products are not loaded and `paywall.shown` is not sent.
-@MainActor
-struct HeadlessPaywallScreen: HeadlessScreen {
-	let subscriptionState: SubscriptionState
-	let freeAccess: FreeAccessState
-
-	var route: Route { "paywall" }
-
-	func state() -> JSONValue {
-		[
-			"isSubscribed": .bool(subscriptionState.isSubscribed),
-			// What the wall's copy keys on: only a window that actually ran out is told so.
-			"expired": .bool(freeAccess.hasSpentWindow)
-		]
-	}
-
-	func actions() -> [HeadlessAction] { [] }
-}
-
-/// A Welcome screen the root gate has raised over the app. `continue` is the screen's button.
-///
-/// After `continue` the app shows the tour when one is owed, and the consent question or the app
-/// proper when it is not, which `route` in the response reports.
 @MainActor
 struct HeadlessWelcomeScreen: HeadlessScreen {
-	let gate: SubscriptionGateCoordinator
+	let tour: TourState
 
 	var route: Route { "welcome" }
 
 	nonisolated static let catalog: [ActionSpec] = [
 		ActionSpec("continue", summary: "Continue past the Welcome screen.", outcomes: [
-			.route(.tour, when: "the tour is armed"),
-			.route(.consent, when: "no tour, and the analytics question is unanswered"),
-			.route(.home, when: "nothing else is owed")
+			.route(.tour, when: "the introduction is dismissed")
 		])
 	]
 
-	func state() -> JSONValue {
-		switch gate.presentedPrompt {
-		case let .freeAccess(prompt): ["offer": "freeAccess", "days": JSONValue(prompt.days)]
-		case .introduction: ["offer": "introduction"]
-		case nil: [:]
-		}
-	}
-
 	func actions() -> [HeadlessAction] {
-		guard let presented = gate.presentedPrompt else { return [] }
+		guard tour.isShowingIntroduction else { return [] }
 		return [
-			HeadlessAction("continue") { [gate] in
-				// The button's own call. Lowering the screen releases the claim and starts an armed
-				// tour in the same call, as it does in the app.
-				gate.continueWelcome(presented)
+			HeadlessAction("continue") { [tour] in
+				tour.continueIntroduction()
 			}
 		]
 	}
@@ -398,7 +280,7 @@ struct HeadlessTourScreen: HeadlessScreen {
 	func actions() -> [HeadlessAction] {
 		[
 			HeadlessAction("skip") { [tour] in
-				// The root gate's coordinator has already started it, as the view's does.
+				// `beginOnboarding()` has started the tour, just as in the UI.
 				tour.skip()
 			}
 		]
@@ -663,16 +545,6 @@ extension AuthGate {
 	}
 }
 
-private extension FreeAccessAvailability {
-	var headlessName: String {
-		switch self {
-		case .undetermined: "undetermined"
-		case .open: "open"
-		case .closed: "closed"
-		}
-	}
-}
-
 /// Not `private`: the save-finding screen reports these too.
 extension StagedImageCapture.Failure {
 	var headlessName: String {
@@ -683,26 +555,6 @@ extension StagedImageCapture.Failure {
 		case .noFrame: "noFrame"
 		case .detectionOutOfRange: "detectionOutOfRange"
 		case .noPendingCapture: "noPendingCapture"
-		}
-	}
-}
-
-private extension RootGateDisplay {
-	var headlessName: String {
-		switch self {
-		case .content: "content"
-		case .wall: "wall"
-		case .wallOverContent: "wallOverContent"
-		case .hold: "hold"
-		}
-	}
-}
-
-private extension WelcomePresentation {
-	var headlessName: String {
-		switch self {
-		case .freeAccess: "freeAccess"
-		case .introduction: "introduction"
 		}
 	}
 }

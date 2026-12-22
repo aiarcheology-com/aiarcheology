@@ -41,7 +41,7 @@ final class MessageCenterState: ObservableObject {
 		var appVersion: String?
 	}
 
-	/// The message currently owned by an alert surface (login / paywall / inApp). A single global
+	/// The message currently owned by an alert surface (login / inApp). A single global
 	/// slot: only one alert message is ever on screen, and `presentNextIfNeeded` no-ops while it is
 	/// non-nil. Cleared on dismiss/reply and whenever re-evaluation finds it no longer visible.
 	@Published private(set) var presented: AppMessage?
@@ -106,7 +106,7 @@ final class MessageCenterState: ObservableObject {
 	/// `aboutApp` and `settings` are deliberately absent: they render inline and never own
 	/// `presented`. This list also gates `notifiableMessages()` — a message no alert surface can
 	/// present must not be notified, or its tap resolves to nothing.
-	private static let alertSurfaces: [MessageSurface] = [.login, .paywall, .inApp]
+	private static let alertSurfaces: [MessageSurface] = [.login, .inApp]
 
 	/// The furthest ahead the boundary timer will schedule a single sleep. Longer boundaries are
 	/// picked up by the next foreground/refresh trigger instead; this only bounds the wake latency
@@ -368,7 +368,7 @@ final class MessageCenterState: ObservableObject {
 
 		LoggingPolicy.debug(
 			"App messages: decoded \(allDecoded.count), live \(liveMessages.count) — "
-				+ "inApp \(queues[.inApp]?.count ?? 0), paywall \(queues[.paywall]?.count ?? 0), "
+				+ "inApp \(queues[.inApp]?.count ?? 0), "
 				+ "login \(queues[.login]?.count ?? 0), about \(aboutMessages.count), "
 				+ "settings \(settingsMessages.count)",
 			logger: .state

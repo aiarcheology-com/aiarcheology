@@ -22,7 +22,7 @@
 # in looks_like_our_container below.
 #
 # Not covered: keychain items in the data-protection keychain -- the Clerk
-# sign-in session and the free-access anchor (#557). No macOS command line tool
+# sign-in session and the legacy Welcome receipt (#557). No macOS command line tool
 # can reach that keychain, so sign out in the app before uninstalling if you
 # want the session gone. The script still tries the login keychain, which is
 # where a locally built, non-sandboxed copy may have put them.
@@ -345,6 +345,6 @@ fi
 echo "Done."
 if [ "$REMOVE_DATA" -eq 1 ]; then
     echo "Still on this Mac: any keychain item in the data-protection keychain"
-    echo "(the Clerk sign-in session, the free-access anchor). Sign out in the app"
+    echo "(the Clerk sign-in session, the legacy Welcome receipt). Sign out in the app"
     echo "before uninstalling next time if you need those cleared too."
 fi

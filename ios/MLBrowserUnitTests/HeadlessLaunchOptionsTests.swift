@@ -14,39 +14,29 @@ import XCTest
 /// the ordinary unit-test host; only headless mode ever reads them at launch.
 final class HeadlessLaunchOptionsTests: XCTestCase {
 
-	func test_readsTheSubscriptionMockAndRepeatedFlagPins_ignoringOtherArguments() {
+	func test_readsRepeatedFlagPins_ignoringOtherArguments() {
 		let options = HeadlessLaunchOptions(arguments: [
 			"/path/ML Browser",
 			"-AppleLanguages", "(en)",
-			"-mockSubscription", "subscribed",
-			"-headlessFlag", "isPaymentsEnabled=true",
-			"-headlessFlag", "isFreeAccessPeriodEnabled=false"
+			"-headlessFlag", "isAnalyticsEnabled=true",
+			"-headlessFlag", "isSupportReportingEnabled=false"
 		])
-		XCTAssertEqual(options.mockSubscription, "subscribed")
-		XCTAssertEqual(options.flagOverrides, [.isPaymentsEnabled: true, .isFreeAccessPeriodEnabled: false])
+		XCTAssertEqual(options.flagOverrides, [.isAnalyticsEnabled: true, .isSupportReportingEnabled: false])
 		XCTAssertEqual(options.json, [
-			"mockSubscription": "subscribed",
-			"flags": ["isPaymentsEnabled": true, "isFreeAccessPeriodEnabled": false],
+			"flags": ["isAnalyticsEnabled": true, "isSupportReportingEnabled": false],
 			"stagedImages": [],
 			"appMoves": "oneHop"
 		])
-	}
-
-	func test_repeatedMockSubscriptionEchoesTheFirstSelection() {
-		let options = HeadlessLaunchOptions(arguments: ["-mockSubscription", "subscribed", "-mockSubscription", "notSubscribed"])
-		XCTAssertEqual(options.json.value(at: "/mockSubscription"), "subscribed")
 	}
 
 	func test_readsRepeatedStagedImages_inLaunchOrder_andEchoesThem() {
 		let options = HeadlessLaunchOptions(arguments: [
 			"/path/ML Browser",
 			"-headlessStagedImage", "terrain-b.png",
-			"-mockSubscription", "subscribed",
 			"-headlessStagedImage", "terrain-a.png"
 		])
 		XCTAssertEqual(options.stagedImages, ["terrain-b.png", "terrain-a.png"])
 		XCTAssertEqual(options.json, [
-			"mockSubscription": "subscribed",
 			"flags": [:],
 			"stagedImages": ["terrain-b.png", "terrain-a.png"],
 			"appMoves": "oneHop"
@@ -61,36 +51,11 @@ final class HeadlessLaunchOptionsTests: XCTestCase {
 		XCTAssertFalse(HeadlessLaunchOptions.isStagedImageName(".."))
 		XCTAssertFalse(HeadlessLaunchOptions.isStagedImageName("../endpoint.json"))
 		XCTAssertFalse(HeadlessLaunchOptions.isStagedImageName("sub/terrain.png"))
-		XCTAssertFalse(HeadlessLaunchOptions.isStagedImageName("-mockSubscription"), "a missing value must not swallow the next option")
-	}
-
-	func test_readsTheFreeAccessEnd_andEchoesIt() {
-		let options = HeadlessLaunchOptions(arguments: [
-			"/path/ML Browser",
-			"-headlessFreeAccessEndsIn", "90",
-			"-headlessFlag", "isPaymentsEnabled=true"
-		])
-		XCTAssertEqual(options.freeAccessEndsIn, 90)
-		XCTAssertEqual(options.json, [
-			"flags": ["isPaymentsEnabled": true],
-			"stagedImages": [],
-			"freeAccessEndsIn": 90,
-			"appMoves": "oneHop"
-		])
-	}
-
-	func test_aFreeAccessEnd_isWholeSecondsInTheSeedsRange() {
-		XCTAssertEqual(HeadlessLaunchOptions.freeAccessEndsIn("30"), 30)
-		XCTAssertEqual(HeadlessLaunchOptions.freeAccessEndsIn("3600"), 3600)
-		for text in ["29", "3601", "0", "-60", "90.5", "", "ninety", "-mockSubscription"] {
-			XCTAssertNil(HeadlessLaunchOptions.freeAccessEndsIn(text), text)
-		}
+		XCTAssertFalse(HeadlessLaunchOptions.isStagedImageName("-headlessFlag"), "a missing value must not swallow the next option")
 	}
 
 	func test_withoutOptions_theLaunchIsTheRealComposition() {
 		let options = HeadlessLaunchOptions(arguments: ["/path/ML Browser"])
-		XCTAssertNil(options.freeAccessEndsIn)
-		XCTAssertNil(options.mockSubscription)
 		XCTAssertTrue(options.flagOverrides.isEmpty)
 		XCTAssertTrue(options.stagedImages.isEmpty)
 		XCTAssertEqual(options.appMoves, .oneHop, "the one-hop rule is the default; off is an explicit audit")
@@ -114,32 +79,32 @@ final class OverridingFeatureFlagProviderTests: XCTestCase {
 
 	func test_pinsWin_andEveryOtherValueIsLive() {
 		let live = LiveFlagProvider(initial: FeatureFlagSnapshot(
-			values: [.isPaymentsEnabled: false, .isModelCatalogEnabled: false],
+			values: [.isAnalyticsEnabled: false, .isModelCatalogEnabled: false],
 			appMessagesJSON: "[]"
 		))
-		let provider = OverridingFeatureFlagProvider(base: live, overrides: [.isPaymentsEnabled: true])
+		let provider = OverridingFeatureFlagProvider(base: live, overrides: [.isAnalyticsEnabled: true])
 		let snapshot = provider.currentSnapshot()
-		XCTAssertTrue(snapshot.isPaymentsEnabled)
+		XCTAssertTrue(snapshot.isAnalyticsEnabled)
 		XCTAssertFalse(snapshot.isModelCatalogEnabled)
 		XCTAssertEqual(snapshot.appMessagesJSON, "[]")
 	}
 
 	func test_aLiveChange_republishes_withThePinsStillApplied() async {
-		let live = LiveFlagProvider(initial: FeatureFlagSnapshot(values: [.isPaymentsEnabled: false]))
-		let sut = FeatureFlagsState(provider: OverridingFeatureFlagProvider(base: live, overrides: [.isPaymentsEnabled: true]))
-		XCTAssertTrue(sut.snapshot.isPaymentsEnabled, "precondition: pinned from the first snapshot")
+		let live = LiveFlagProvider(initial: FeatureFlagSnapshot(values: [.isAnalyticsEnabled: false]))
+		let sut = FeatureFlagsState(provider: OverridingFeatureFlagProvider(base: live, overrides: [.isAnalyticsEnabled: true]))
+		XCTAssertTrue(sut.snapshot.isAnalyticsEnabled, "precondition: pinned from the first snapshot")
 		XCTAssertTrue(sut.snapshot.isModelCatalogEnabled, "precondition: the live default")
 
 		let republished = expectation(description: "the live change is republished")
 		let cancellable = sut.$snapshot
 			.dropFirst()
 			.sink { if $0.isModelCatalogEnabled == false { republished.fulfill() } }
-		live.emit(FeatureFlagSnapshot(values: [.isPaymentsEnabled: false, .isModelCatalogEnabled: false]))
+		live.emit(FeatureFlagSnapshot(values: [.isAnalyticsEnabled: false, .isModelCatalogEnabled: false]))
 
 		await fulfillment(of: [republished], timeout: 2)
 		cancellable.cancel()
 		XCTAssertFalse(sut.snapshot.isModelCatalogEnabled, "the live change arrives")
-		XCTAssertTrue(sut.snapshot.isPaymentsEnabled, "the pin survives it")
+		XCTAssertTrue(sut.snapshot.isAnalyticsEnabled, "the pin survives it")
 	}
 }
 

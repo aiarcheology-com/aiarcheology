@@ -5,8 +5,6 @@
     "a": {
       "launch": {
         "flags": {
-          "isPaymentsEnabled": true,
-          "isFreeAccessPeriodEnabled": true,
           "isAnalyticsEnabled": true,
           "isCrossDeviceAnalyticsIdentityEnabled": true
         }
@@ -17,12 +15,12 @@
     { "name": "a fresh install launches on real Clerk auth, signed out",
       "wait": { "condition": "ready", "timeout": 120 },
       "expect": [
-        { "route": "welcome" }, { "equals": { "pointer": "/state/offer", "value": "freeAccess" } },
+        { "route": "welcome" },
         { "equals": { "pointer": "/context/backendEnvironment", "value": "development" } },
         { "equals": { "pointer": "/context/auth/usesRealAuth", "value": true } },
         { "equals": { "pointer": "/context/auth/signedIn", "value": false } }
       ] },
-    { "name": "continue past the free-access Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
+    { "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
     { "name": "skip the tour", "perform": { "action": "skip" }, "expect": [ { "route": "consent" } ] },
     { "name": "decline analytics for this device", "perform": { "action": "deny" }, "expect": [ { "route": "home" }, { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] },
     { "name": "open the menu", "goto": "drawer", "expect": [ { "route": "drawer" } ] },
@@ -50,7 +48,7 @@
         { "equals": { "pointer": "/context/auth/gate", "value": "signedOut" } },
         { "equals": { "pointer": "/context/auth/signedIn", "value": false } },
         { "equals": { "pointer": "/context/auth/accountPresent", "value": false } },
-        { "equals": { "pointer": "/context/gate/consent", "value": "resolved" } }
+        { "equals": { "pointer": "/context/onboarding/consent", "value": "resolved" } }
       ] }
   ],
   "teardown": [

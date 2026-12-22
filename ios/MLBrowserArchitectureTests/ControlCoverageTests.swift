@@ -33,8 +33,7 @@ final class ControlCoverageTests: XCTestCase {
 			"action:remove-all-findings": "Button.settingsRemoveFindings Button.settingsRemoveFindingsConfirm",
 			"Clerk's profile, where sign-out lives; headless signs out directly": "NavigationLink.settingsManageAccount",
 			"sign-in is offered from the drawer footer": "Button.settingsSignIn",
-			"export, purchasing and the tour replay are not automated": "Button.settingsRemoveFindingsExport Button.settingsUpgrade "
-				+ "NavigationLink.settingsSubscription Button.settingsReplayOnboarding",
+			"export and tour replay are not automated": "Button.settingsRemoveFindingsExport Button.settingsReplayOnboarding",
 			"preferences and maintenance have no headless screen": "Button.settingsDeleteCache Button.settingsRestoreDefaults "
 				+ "Button.settingsKeyboardDone Picker.settingsFrequency TextField.settingsDefaultPage TextField.settingsHistoryLimit "
 				+ "Toggle.settingsDisableDetectionAnimations Toggle.settingsFullscreenDetection Toggle.settingsReadMapPositionFromPages "
@@ -44,16 +43,8 @@ final class ControlCoverageTests: XCTestCase {
 		"MLBrowser.swift": ["action:allow": "Button.analyticsChoiceEnable", "action:deny": "Button.analyticsChoiceNotNow"],
 		"ConsentCard.swift": [:],
 		"Tour/TourBubble.swift": ["action:skip": "Button.tourSkip", "headless tour steps are out of scope": "Button.tourNext"],
-		"Subscription/WelcomeView.swift": ["action:continue": "Button.welcomeContinue"],
-		"Subscription/PaywallView.swift": [
-			"purchasing, export and external pages are not automatable": "Button.paywallSubscribe Button.paywallSubscribeAnyway "
-				+ "Button.paywallRestore Link.paywallManage Button.paywallFindingsExport Button.paywallDeleteAccountExportFindings "
-				+ "Button.paywallPrivacyPolicy",
-			"account and findings actions on the wall have no headless screen yet": "Button.paywallSignIn Button.paywallSignOut "
-				+ "Button.paywallDeleteAccount Button.paywallDeleteAccountConfirm Button.paywallDeleteAccountManage "
-				+ "Button.paywallFindingsDelete Button.paywallRemoveFindings",
-			"the free window is seeded by launch options; the wall's dismiss needs access": "Button.paywallKeepFreeAccess Button.paywallDismiss"
-		],
+		"Onboarding/OnboardingView.swift": [:],
+		"Onboarding/WelcomeView.swift": ["action:continue": "Button.welcomeContinue"],
 		"Findings/SaveFindingSheet.swift": [
 			"action:save": "Button.saveFindingSave", "action:cancel": "Button.saveFindingCancel",
 			"fields are parameters of save": "TextField.saveFindingTitle TextField.saveFindingLabel TextField.saveFindingNote "
@@ -84,7 +75,7 @@ final class ControlCoverageTests: XCTestCase {
 		"Configuration/": "model settings (deferred, #1002)", "Downloder/": "downloads", "Drawer/": "drawer chrome; its content is covered",
 		"FileImporter/": "model import", "Findings/": "finding detail, sharing and received links; list, save and back-up are covered",
 		"Modifiers/": "view modifiers", "Screens/": "the web screen needs a WKWebView",
-		"SettingsView/": "preference sub-screens; Settings itself is covered", "Subscription/": "subscription status and helpers",
+		"SettingsView/": "preference sub-screens; Settings itself is covered",
 		"Support/": "support requests", "Tour/": "tour overlay drawing; the bubble is covered",
 		"AlertItem.swift": "model", "Appearance.swift": "styling", "AppEntry.swift": "entry point", "ContentView.swift": "root layout",
 		"EmailController.swift": "mail composer", "FloatingChromeButton.swift": "chrome", "FloatingNavBar.swift": "chrome",

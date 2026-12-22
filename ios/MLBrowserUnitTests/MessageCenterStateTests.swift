@@ -77,8 +77,7 @@ final class MessageCenterStateTests: XCTestCase {
 	}
 
 	func testReevaluate_perSurfaceSplit() {
-		let sut = makeSUT(json: payload(msg(id: "m1", surfaces: ["paywall", "inApp"])))
-		XCTAssertEqual(sut.nextMessage(for: .paywall)?.id, "m1")
+		let sut = makeSUT(json: payload(msg(id: "m1", surfaces: ["inApp"])))
 		XCTAssertEqual(sut.nextMessage(for: .inApp)?.id, "m1")
 		XCTAssertNil(sut.nextMessage(for: .login))
 	}
@@ -90,16 +89,14 @@ final class MessageCenterStateTests: XCTestCase {
 	}
 
 	func testReevaluate_signedOut_excludesInteractiveEverywhere() {
-		let json = payload(msg(id: "m1", surfaces: ["paywall", "inApp"], buttons: true))
+		let json = payload(msg(id: "m1", surfaces: ["inApp"], buttons: true))
 
 		identity.isSignedIn = false
 		let signedOut = makeSUT(json: json)
-		XCTAssertNil(signedOut.nextMessage(for: .paywall))
 		XCTAssertNil(signedOut.nextMessage(for: .inApp))
 
 		identity.isSignedIn = true
 		let signedIn = makeSUT(json: json)
-		XCTAssertEqual(signedIn.nextMessage(for: .paywall)?.id, "m1")
 		XCTAssertEqual(signedIn.nextMessage(for: .inApp)?.id, "m1")
 	}
 

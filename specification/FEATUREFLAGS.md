@@ -21,21 +21,22 @@ or user-control needs before adding a flag; reuse one only when its meaning and 
 | Key | Default | Applies | Gates |
 |-|-|-|-|
 | `isModelCatalogEnabled` | `true` | **live** | The public model-catalog acquisition surface (AIA-0413) |
-| `isPaymentsEnabled` | `false` | **launch only** | The subscription/paywall surface (AIA-0343). Off is the app's free mode (AIA-0955): no paywall, no Settings Subscription section, no billing copy in account deletion, no purchase support category, and a first-run Welcome screen that introduces the tour without naming a price. |
 | `isAnalyticsEnabled` | `true` | **live** | Optional analytics availability: when off, no prompt or Settings control is shown and no provider can activate. When on, users retain their own opt-in/out choice. |
 | `isAppMessagingEnabled` | `true` | **live** | The app→user messaging surface (AIA-0115): whether remotely-published messages render at all. Fails open — safe because the `appMessages` content setting defaults to empty, so an outage shows no messages rather than stale ones. |
 | `isRatingPromptEnabled` | `true` | **live** | The native App Store rating request offered after a positive moment — a finding saved, or a model imported/converted (AIA-0117). When off, the app never asks; the user can still review from the App Store. |
 | `isSupportReportingEnabled` | `true` | **live** | The screenshot-triggered support offer. The manual Settings support route remains available. |
-| `isCrossDeviceAnalyticsIdentityEnabled` | `true` | **live** | Whether the analytics identity is tied to the account across devices. See `AUTH-SUBSCRIPTION.md`, "What the analytics identity does *not* change". |
-| `isFreeAccessPeriodEnabled` | `true` | **launch only** | Whether a new 14-day app-managed free-access window may be **granted** (AIA-0556). It never shortens or revokes a window already open, and it is captured once at construction. See `ios/STOREKIT_SUBSCRIPTION_SETUP.md`, "Two free periods". |
+| `isCrossDeviceAnalyticsIdentityEnabled` | `true` | **launch only** | Selects device-wide or account-scoped [analytics consent](ANALYTICS.md). |
 | `isDetailedApplicationLogEnabled` | `true` | **live** | Persistent application logging and retained debug entries. Turning it off removes persisted logs and retains the session-only support-log path. |
 | `isFindingShareLinkEnabled` | `false` | **live** | New finding-share link/QR emission. Receiving existing links remains available; the default fails closed because emission depends on external link infrastructure. |
 
-> **Retired: `isRefundRequestEnabled`** (AIA-0461 → removed by AIA-0455). It gated the
-> Settings → Subscription "Request a Refund" row. The row and the flag are both gone: Apple mandates
-> no in-app refund entry point, and the sheet could not be made to work on iOS-on-Mac. **Archive the
-> ConfigCat key** once a build without it has shipped — until then it is simply unread, because an
-> unknown remote key is inert.
+### Compatibility with older installs
+
+Current builds ignore both `isPaymentsEnabled` and `isFreeAccessPeriodEnabled`, including
+stale cached values. Leave the existing remote configuration in place in both environments.
+In particular, keep `isPaymentsEnabled` false. The 1.0.7 and 1.0.8 tags default this key to true.
+The 1.0.9 tag defaults it to false. Do not remove the keys until those clients are retired and
+the owner verifies that no supported installed version depends on them. See
+[#957](https://github.com/aiarcheology-com/aiarcheology/issues/957).
 
 ## How it fits together
 
@@ -76,16 +77,11 @@ DependencyContainer  →  AppState.featureFlags  →  views
 - **A launch-captured flag cannot read the snapshot (AIA-0513).** `FeatureFlagsState` seeds
   synchronously and the ConfigCat SDK has not synced at composition time — not even from its own
   on-disk cache, which loads asynchronously. Reading `snapshot` at launch therefore yields the
-  **compiled default on every launch**, and the dashboard is inert in both directions. This is not
-  theoretical: `isPaymentsEnabled` was in that state from AIA-0350 until AIA-0513, so the payments
-  kill switch never worked, and no unit test could see it because tests inject the resolved value.
+  compiled fallback before the SDK has synced.
   Launch-captured flags resolve through `LaunchCapturedFlags`, which mirrors each observed snapshot
   for the *next* launch to capture — remote changes land one cold launch after they are first
   observed. Flags read live are unaffected; they observe the republish.
-- **Live vs launch-only is a real decision.** `SubscriptionGateView` is the *app root*:
-  applying a mid-session `isPaymentsEnabled` flip would drop a paywall on someone
-  mid-detection, or release an unpaid user from it. That flag is captured once in
-  `AccountSession`. A flag that merely shows/hides an entry point can apply live.
+- Capture analytics identity at launch so consent scope stays stable across a session.
 - **Nested observables don't republish through their parent.** A view gating on a live flag
   must observe `FeatureFlagsState` directly (`@EnvironmentObject`), not reach through
   `AppState`. Re-inject it on any `.sheet` — environment values don't reliably cross sheet
@@ -96,16 +92,6 @@ DependencyContainer  →  AppState.featureFlags  →  views
 `isModelCatalogEnabled` defaults to `true`, so on a fresh offline install, a bad SDK key, a
 missing flag, or a ConfigCat outage, the catalog **stays on**. This preserves shipped behaviour,
 but means its switch only reaches clients that successfully fetch.
-
-`isPaymentsEnabled` defaults to `false` since AIA-0955. It is launch-captured, and a genuine
-first launch has no mirrored dashboard value yet, so that launch runs on the compiled default.
-With the default on, a new install after production switched payments off would still meet the
-priced Welcome screen and be granted a free-access window on its first launch. Closed, the cost
-while production is still on is one free first session: a fresh install meets the neutral
-Welcome screen, the tour and the consent question, and on its second launch the mirrored `true`
-applies, a free-access window is granted, and the priced Welcome screen follows. Upgrades keep
-their mirrored value. Builds without a ConfigCat key are free. UI tests pin the flag on as
-their baseline and override it per scenario.
 
 `isAnalyticsEnabled` defaults to `true`, like the existing flags. This only makes the
 analytics choice available; it does not collect anything by itself. The effective analytics
@@ -138,7 +124,7 @@ validate the release candidate against config it never sees in production.
 reads `BackendEnvironment`, fixed at build time from `AIA_BACKEND_ENVIRONMENT`, which is
 `production` for every Release build including TestFlight (AIA-0791). It used to key off
 `isAppStoreDistribution` and give TestFlight the *dev* Clerk instance. They remain two
-separate settings; sandbox purchases are still imposed on TestFlight by the receipt.
+separate settings.
 
 > **There is no tester-only flag.** Flipping a flag reaches TestFlight testers and live App
 > Store users alike. To rehearse a flip, use a Debug build against the Test environment.

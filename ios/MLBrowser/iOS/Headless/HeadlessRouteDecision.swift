@@ -12,14 +12,6 @@ import Foundation
 enum HeadlessRoute: String, CaseIterable {
 	/// `AppState` is not ready yet.
 	case launching
-	/// The root gate's hold while the free-access window is still being read. Nothing to do but
-	/// wait; `context.gate` says which inputs hold it there.
-	case gate
-	/// The paywall: the wall a user without access arrives at, or the one laid over the app when
-	/// access ran out mid-session. Purchasing is not automatable, so it offers nothing.
-	case paywall
-	/// A Welcome screen over the app: the free-access window's day-0 offer, or the payments-off
-	/// introduction.
 	case welcome
 	/// The onboarding tour is armed or running.
 	case tour
@@ -43,19 +35,10 @@ enum HeadlessRoute: String, CaseIterable {
 }
 
 /// What the app shows, decided from the same state — and the same code — the root views use.
-///
-/// The root gate's part comes from `SubscriptionGateCoordinator`, the object `SubscriptionGateView`
-/// itself runs on (AIA-0976): its `display` and the Welcome screen it has raised are inputs here, not
-/// re-derived. The analytics gate's part comes from `AnalyticsChoiceDisplay`, as in
-/// `AnalyticsChoiceGate`.
 struct HeadlessRouteDecision: Equatable {
 
 	var isReady: Bool
-	/// The root gate's display: `SubscriptionGateCoordinator.display`.
-	var display: RootGateDisplay
-	/// The Welcome screen the root gate has raised: `SubscriptionGateCoordinator.presentedPrompt`.
-	var presentedWelcome: WelcomePresentation?
-	var isDay0AcknowledgementPending: Bool
+	var isShowingIntroduction: Bool
 	var isTourPendingOrRunning: Bool
 	var consentPresentation: AnalyticsConsentPresentation
 	var isAskDeferredAfterSignOut: Bool
@@ -90,11 +73,10 @@ struct HeadlessRouteDecision: Equatable {
 	/// 1. **A sheet.** UIKit presents sheets above every SwiftUI layer, but only while the view that
 	///    presents them is mounted: the web screen and the drawer live in the app proper
 	///    (``presentedSheet``).
-	/// 2. **The back-up question**, an overlay at the scene root (`backupConsentPrompt`), so above both
-	///    gates and the app proper. The analytics question holds it (`ConsentQuestionOnScreenKey`).
-	/// 3. **The root gate** (`SubscriptionGateView`): its hold or its wall replaces its content; the
-	///    paywall over content and the Welcome screen are overlays on that content.
-	/// 4. **The analytics gate** (`AnalyticsChoiceGate`), inside the root gate's content: its choice or
+	/// 2. **The back-up question**, an overlay at the scene root (`backupConsentPrompt`).
+	///    The analytics question holds it (`ConsentQuestionOnScreenKey`).
+	/// 3. Welcome appears before the tour.
+	/// 4. **The analytics gate** (`AnalyticsChoiceGate`), inside `OnboardingView`: its choice or
 	///    its hold replaces the app proper; its question over content is an overlay on it.
 	/// 5. **The tour**, an overlay on `ContentView`, inside the analytics gate's content.
 	/// 6. **The app proper**: the drawer, or home.
@@ -109,12 +91,7 @@ struct HeadlessRouteDecision: Equatable {
 			return .backupConsent
 		}
 
-		switch display {
-		case .hold: return .gate
-		case .wall, .wallOverContent: return .paywall
-		case .content: break
-		}
-		if presentedWelcome != nil {
+		if isShowingIntroduction {
 			return .welcome
 		}
 
@@ -123,16 +100,13 @@ struct HeadlessRouteDecision: Equatable {
 		}
 
 		if isTourPendingOrRunning {
-			// The coordinator starts an armed tour as soon as nothing is owed the screen ahead of it.
 			return .tour
 		}
 
 		return isDrawerOpen ? .drawer : .home
 	}
 
-	/// The sheet that is up, when the view presenting it is mounted: the app proper is, which is what
-	/// ``analyticsGateShowsContent`` says — the root gate shows its content (covered by the paywall
-	/// or not) and the analytics gate shows its own.
+	/// A sheet can appear only while its presenting view is mounted.
 	///
 	/// The web screen presents the save sheet and, once that has closed, the sign-in offer; the drawer
 	/// presents the account screen and the findings list, and only while it is open. The app reaches
@@ -160,9 +134,8 @@ struct HeadlessRouteDecision: Equatable {
 	}
 
 	/// Whether `AnalyticsChoiceGate` is putting its question on screen, which is what holds the
-	/// back-up question (`ConsentQuestionOnScreenKey`). The gate is not mounted behind the wall.
+	/// back-up question (`ConsentQuestionOnScreenKey`).
 	private var isAnalyticsQuestionOnScreen: Bool {
-		guard display == .content || display == .wallOverContent else { return false }
 		return analyticsDisplay == .choice || asksOverContent
 	}
 
@@ -170,7 +143,6 @@ struct HeadlessRouteDecision: Equatable {
 	var isAskDeferred: Bool {
 		AnalyticsChoiceDisplay.isAskDeferred(
 			afterSignOut: isAskDeferredAfterSignOut,
-			isDay0AcknowledgementPending: isDay0AcknowledgementPending,
 			isTourPendingOrRunning: isTourPendingOrRunning
 		)
 	}
@@ -185,10 +157,8 @@ struct HeadlessRouteDecision: Equatable {
 	}
 
 	/// Whether `AnalyticsChoiceGate` is rendering its content right now, which is what it remembers:
-	/// the gate is mounted (the root gate shows the app proper, covered or not) and its own display is
-	/// `.content` — its `onChange(of: display, initial: true)`.
 	var analyticsGateShowsContent: Bool {
-		(display == .content || display == .wallOverContent) && analyticsDisplay == .content
+		analyticsDisplay == .content
 	}
 
 	/// Where the app will be once `sheet` closes: this decision without that sheet.
@@ -205,7 +175,7 @@ struct HeadlessRouteDecision: Equatable {
 			next.isAccountPresented = false
 			next.isSignInOfferPresented = false
 		case .findings: next.isFindingsPresented = false
-		case .launching, .gate, .paywall, .welcome, .tour, .consent, .home, .drawer, .backupConsent: break
+		case .launching, .welcome, .tour, .consent, .home, .drawer, .backupConsent: break
 		}
 		return next.route
 	}

@@ -22,31 +22,13 @@ import SwiftUI
 /// own delete affordance is likewise a screen carrying an explanation and then a confirmation, and
 /// a destructive action deserves the extra beat.
 ///
-/// **Why there is no Export First… here, where the hard wall has one.** The wall offers it because
-/// the wall is a dead end: Settings, and with it the findings inventory, sits behind the gate, so
-/// somebody deleting from there has no route back to their work and the export is their only one
-/// (AIA-0779). Here the opposite holds — the user is already inside Settings, one Back tap from the
-/// findings list, and deletion does not touch the device copy at all. Offering to rescue data that
-/// is not going anywhere reads as a warning: *if they survive, why am I being told to export them?*
-/// Both surfaces here state plainly that settings and findings stay on the device, which is the
-/// reassurance the wall's export button is a substitute for.
-///
-/// That is also why neither surface uses `PaywallAccountDeletionPrompt`'s composed message: it ends
-/// "and you can export them first", a promise this screen deliberately does not make. The sentence
-/// it *does* owe is ``L10n/Auth/Account/Delete/deviceNote``, shared by ``footerText`` and
-/// ``confirmationMessage`` so the screen and the dialog covering it cannot say different things.
+/// Deletion removes the account and its cloud copy. The device keeps its settings
+/// and local findings, which remain available for export from Settings.
 struct DeleteAccountView: View {
 	/// Runs the deletion. `AuthState.deleteAccount()` owns the ordering that matters — purge the
 	/// cloud copy first, delete the account second — because the session token is the only
 	/// credential that can reach the remaining data (AIA-0816).
 	@ObservedObject var authState: AuthState
-
-	/// The launch-captured payments flag (AIA-0955). With payments off the app sells nothing, and
-	/// removing the subscription from sale stops renewals, so the dialog drops its billing sentence
-	/// and its Manage Subscription action rather than warning about a charge that cannot happen.
-	let isPaymentsSurfaceEnabled: Bool
-
-	@Environment(\.openURL) private var openURL
 
 	@State private var showConfirmation = false
 
@@ -91,20 +73,6 @@ struct DeleteAccountView: View {
 		L10n.Auth.Account.Delete.footer + "\n\n" + L10n.Auth.Account.Delete.deviceNote
 	}
 
-	/// The billing warning plus the same device note, as separate paragraphs.
-	///
-	/// Composed here rather than reusing ``PaywallAccountDeletionPrompt``: that type's message ends
-	/// "and you can export them first", a promise this screen deliberately does not make — see the
-	/// type doc above.
-	///
-	/// With payments off the billing warning gives way to the screen's own footer sentence, which
-	/// says the same irreversibility without mentioning a subscription (AIA-0955). Reused rather
-	/// than a new key: it is the exact statement the screen under the dialog already makes.
-	static func confirmationMessage(isPaymentsSurfaceEnabled: Bool) -> String {
-		let lead = isPaymentsSurfaceEnabled ? L10n.Auth.Account.Delete.messageBilling : L10n.Auth.Account.Delete.footer
-		return lead + "\n\n" + L10n.Auth.Account.Delete.deviceNote
-	}
-
 	var body: some View {
 		List {
 			Section(footer: Text(Self.footerText)) {
@@ -130,21 +98,11 @@ struct DeleteAccountView: View {
 		}
 		.navigationTitle(L10n.Auth.Account.Delete.action)
 		.navigationBarTitleDisplayMode(.inline)
-		// Manage Subscription is `.default` rather than `.cancel` so it cannot collide with the
-		// Cancel role, and it is a `Button` opening the URL rather than a `Link`: iOS documents that
-		// a confirmation dialog omits any action whose label is not `Text` (AIA-0528).
 		.confirmationDialog(
 			L10n.Auth.Account.Delete.title,
 			isPresented: $showConfirmation,
 			titleVisibility: .visible
 		) {
-			if isPaymentsSurfaceEnabled {
-				Button(L10n.Paywall.manage) {
-					openURL(.appleManageSubscriptions)
-				}
-				.testability(Testability.Button.settingsDeleteAccountManage)
-			}
-
 			Button(L10n.Auth.Account.Delete.action, role: .destructive) {
 				delete()
 			}
@@ -152,10 +110,7 @@ struct DeleteAccountView: View {
 
 			Button(L10n.Common.cancel, role: .cancel) {}
 		} message: {
-			// Unconditional, where the wall's equivalent appears only when findings exist: this
-			// screen says the same thing whether or not anything is saved, because "your settings
-			// stay" is true either way and a reader mid-deletion should not have to infer it.
-			Text(Self.confirmationMessage(isPaymentsSurfaceEnabled: isPaymentsSurfaceEnabled))
+			Text(Self.footerText)
 		}
 		.alert(item: $failure) { item in
 			Alert(title: item.title, message: item.message, dismissButton: item.dismissButton)

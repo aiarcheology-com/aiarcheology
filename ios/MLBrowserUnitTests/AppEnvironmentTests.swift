@@ -73,11 +73,6 @@ final class AppEnvironmentTests: XCTestCase {
     func test_simulatorIsNeverTreatedAsAppStoreDistribution() throws {
         try XCTSkipUnless(AppEnvironment.isSimulator, "Requires an iOS Simulator runtime")
 
-        // StoreKit's local testing configuration can create a receipt called `receipt`,
-        // identical to an App Store receipt by filename. A Simulator must still retain
-        // development-only behaviour: Settings' debug section, full Sentry sampling and
-        // StoreKit sandbox detection. (The Clerk environment picker used to be on this
-        // list; it is now `#if DEBUG` and reads `BackendEnvironment` — AIA-0791.)
         XCTAssertFalse(AppEnvironment.isAppStoreDistribution)
     }
 
@@ -107,13 +102,6 @@ final class AppEnvironmentTests: XCTestCase {
                     + "down its development branch."
             )
         }
-    }
-
-    /// The badge and the production gates read the same unidentifiable state in *opposite*
-    /// directions, and both are safe. Pinned together so a later edit cannot quietly align them.
-    func test_unidentifiableChannel_isProductionForGates_andUndecoratedForTheBadge() {
-        XCTAssertFalse(AppEnvironment.decoratesControls(on: .unknown), "never decorate what we cannot identify")
-        XCTAssertFalse(AppEnvironment.decoratesControls(on: .appStore), "never decorate production")
     }
 
     // MARK: - Environment Variable Detection Tests
@@ -154,7 +142,7 @@ final class AppInterfaceTests: XCTestCase {
     /// A normal UI launch is untouched, even under the UI tests' marker and with stale headless
     /// options on the command line: nothing asks for headless, so nothing is refused.
     func test_uiLaunchWithStaleHeadlessOptionsUnderTestMarkers_isTheUI() {
-        let stale = ["-headlessFlag", "bogus", "-headlessStagedImage", "../x", "-mockSubscription", "nonsense"]
+        let stale = ["-headlessFlag", "bogus", "-headlessStagedImage", "../x"]
         XCTAssertEqual(resolve(stale, environment: ["UI_TESTING": "1"]), .success(.ui))
         XCTAssertEqual(resolve(stale, environment: ["XCTestConfigurationFilePath": "/tmp/x"]), .success(.ui))
         XCTAssertEqual(resolve(stale), .success(.ui))
@@ -178,7 +166,7 @@ final class AppInterfaceTests: XCTestCase {
     }
 
     func test_interfaceFollowedByAnotherOption_isRefused() {
-        assertRefused(resolve(["-interface", "-headlessFlag", "isPaymentsEnabled=true"]))
+        assertRefused(resolve(["-interface", "-headlessFlag", "isAnalyticsEnabled=true"]))
     }
 
     func test_unknownInterface_isRefused() {

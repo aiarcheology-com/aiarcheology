@@ -410,11 +410,9 @@ battery or performance attribution — that's Xcode Organizer / MetricKit / Sent
 compiled default. Values resolve through a ConfigCat adapter and are published by
 `FeatureFlagsState`. Two things to internalise before touching them:
 
-- **They fail open.** Defaults are `true`, so offline / bad key / outage leaves a "killed"
-  feature **on**. This is not a guaranteed remote kill switch.
-- **Not every flag may apply live.** `isPaymentsEnabled` is captured once at launch, because
-  `SubscriptionGateView` is the app root — a mid-session flip would drop a paywall on a user
-  who is mid-detection. `isModelCatalogEnabled` applies live.
+- **Each flag has a fallback.** The catalog defaults on. New share-link emission defaults off.
+- **Session decisions stay stable.** Analytics identity is captured at launch. Model catalog
+  changes apply live. The browser is free regardless of the remote configuration.
 
 Keys live in 1Password (`ConfigCat Keys`); Debug builds use the ConfigCat **Test**
 environment, Release uses **Production**. Tests and previews never touch the network.

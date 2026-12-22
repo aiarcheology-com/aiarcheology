@@ -25,7 +25,7 @@ final class TourState {
 	/// Legacy key from the deleted slideshow. Used only by the one-shot migration.
 	static let legacySlideshowKey = "keepSlideShowActive"
 
-	/// UserDefaults key recording that the payments-off Welcome screen has been presented
+	/// UserDefaults key recording that the Welcome screen has been presented
 	/// (AIA-0955). Read with `object(forKey:) != nil`, like ``gateKey``.
 	static let introductionShownKey = "hasShownOnboardingIntroduction"
 
@@ -38,17 +38,7 @@ final class TourState {
 	/// Whether the tour overlay is currently shown.
 	private(set) var isActive: Bool = false
 
-	/// Whether a first-launch tour has been decided on but not yet started (AIA-0567).
-	///
-	/// The tour used to start the instant `AppState.initialize()` decided it should, which is why it
-	/// ran *before* the day-0 paywall: it was simply already going. AIA-0567 puts the Welcome screen
-	/// first, so the decision and the start had to come apart — the decision still happens in
-	/// `initialize()`, before `isReady` and before anything renders, and the start waits for whoever
-	/// owns the screen to hand it over.
-	///
-	/// Armed **before the first frame** on purpose. Every consumer of ``isPendingOrRunning`` asks
-	/// "does onboarding still owe this user a turn", and a flag that only became true later would
-	/// answer no on exactly the launch where it matters.
+	/// Armed before first render so consent waits for both Welcome and the tour.
 	private(set) var isArmed: Bool = false
 
 	/// Whether onboarding still owes this user its turn — armed and waiting, or running (AIA-0567).
@@ -59,27 +49,9 @@ final class TourState {
 	/// learn the tour had finished.
 	var isPendingOrRunning: Bool { isArmed || isActive }
 
-	/// Whether this onboarding still owes the user the Welcome screen that introduces it when
-	/// payments are off (AIA-0955).
-	///
-	/// With payments on, the Welcome screen belongs to the free-access window, which records its
-	/// own presentation durably. With payments off there is no window, so the introduction needs a
-	/// receipt of its own — and it belongs here, because it lives and dies with onboarding: owed
-	/// only when a tour is armed, so a returning install whose tour is long done is never
-	/// introduced to an app it already uses.
-	///
-	/// **Written at presentation, and durably.** ``gateKey`` is written only when the tour reaches
-	/// a terminal state, so an in-memory receipt would put the Welcome screen back in front of a
-	/// tour the user had already started, after a force-quit halfway through it — the payments-on
-	/// path, whose `day0Shown` marker is also written at presentation, shows only the tour again.
-	///
-	/// **Either Welcome counts, including one recorded before this receipt existed.** 1.0.7 and
-	/// 1.0.8 kept the priced Welcome's receipt only in the free-access window;
-	/// ``adoptEarlierWelcomeReceipt(dayZeroWelcomeShown:)`` carries it over at launch, before the
-	/// first frame (AIA-1036).
-	///
-	/// Stored, so `@Observable` tracks it; the gate reads it next to the payments flag, which is
-	/// the half that decides whether the introduction is the screen to show at all.
+	/// Presentation and the durable receipt are separate. A relaunch during Welcome
+	/// resumes the armed tour without showing the introduction twice.
+	private(set) var isShowingIntroduction = false
 	private(set) var isIntroductionOwed = false
 
 	/// Whether the run in progress is this install's first, as opposed to a Settings → Replay
@@ -131,9 +103,7 @@ final class TourState {
 	/// key never bleeds across scenarios (AIA-0298 isolation, mirrored here).
 	private static let uiTestSuiteName = "com.aiarcheology.uitests"
 
-	/// The funnel this onboarding feeds (AIA-0567). Optional and defaulted, the same bolt-on pattern
-	/// ``FreeAccessState`` uses: analytics is something the feature must work without, and every test
-	/// that is not about reporting can leave it out.
+	/// Optional so onboarding can run independently of analytics.
 	private let analytics: AnalyticsState?
 
 	init(
@@ -181,7 +151,7 @@ final class TourState {
 	/// Idempotent: once the gate exists this is a no-op.
 	///
 	/// This used to call ``start()`` directly, and the rename is the ticket. The tour now runs
-	/// *after* the day-0 Welcome screen, so the caller can no longer both decide and begin — see
+	/// *after* the Welcome screen, so the caller can no longer both decide and begin — see
 	/// ``isArmed``. The return value is unchanged in meaning: `true` says onboarding is owed, which
 	/// is still what tells the caller to stage the demo page.
 	///
@@ -212,31 +182,36 @@ final class TourState {
 		isIntroductionOwed = defaults.object(forKey: Self.introductionShownKey) == nil
 	}
 
-	/// Records that a Welcome screen — either one — is on screen ahead of this onboarding, so the
-	/// payments-off introduction is never owed again (AIA-0955). Called at presentation, for the
-	/// reason ``isIntroductionOwed`` gives.
 	func markIntroductionShown() {
 		defaults.set(true, forKey: Self.introductionShownKey)
 		isIntroductionOwed = false
 	}
 
-	/// Carries over a priced Welcome screen that was recorded before this receipt existed
-	/// (AIA-1036).
-	///
-	/// 1.0.7 and 1.0.8 showed the priced Welcome ahead of the tour and recorded it only in the
-	/// free-access window (`day0Shown`); ``introductionShownKey`` arrived in 1.0.9. A user of those
-	/// builds who met that screen and never finished the tour is armed again here with no receipt,
-	/// so once payments are off ``arm()`` alone would owe them the introduction — a second Welcome.
-	/// Writing the existing key leaves them exactly where a 1.0.9 user who met the priced screen
-	/// already is.
-	///
-	/// A no-op unless an introduction is currently owed, so installs with no armed tour gain no write.
-	/// Called once per launch, after the free-access window has been reconciled and before the root
-	/// gate's first frame — a durable back-fill rather than another input to the gate's
-	/// presentation decision, which is read during `body` and could not observe the window's record.
-	func adoptEarlierWelcomeReceipt(dayZeroWelcomeShown: Bool) {
-		guard dayZeroWelcomeShown, isIntroductionOwed else { return }
-		markIntroductionShown()
+	/// Both launch modes drive this transition once the app is ready.
+	func beginOnboarding() {
+		guard isArmed, !isShowingIntroduction else { return }
+		if isIntroductionOwed {
+			isShowingIntroduction = true
+			markIntroductionShown()
+		} else {
+			startIfArmed()
+		}
+	}
+
+	func continueIntroduction() {
+		guard isShowingIntroduction else { return }
+		isShowingIntroduction = false
+		startIfArmed()
+	}
+
+	/// 1.0.7–1.0.8 stored the Welcome receipt in two places. Retire this read
+	/// when direct upgrades from those builds are no longer supported.
+	func adoptLegacyIntroductionIfNeeded(readKeychain: () -> Data? = LegacyWelcomeReceipt.keychainData) {
+		guard isIntroductionOwed else { return }
+		if LegacyWelcomeReceipt.wasShown(in: defaults.data(forKey: "freeAccessAnchor"))
+			|| LegacyWelcomeReceipt.wasShown(in: readKeychain()) {
+			markIntroductionShown()
+		}
 	}
 
 	/// Starts an armed tour, once whatever had the screen has given it up (AIA-0567).
@@ -254,10 +229,7 @@ final class TourState {
 		guard isArmed, isActive == false else { return }
 		start()
 		isArmed = false
-		// Only a run that began from an arm is a first run, and only a first run is a funnel stage.
-		// Settings → Replay calls `start()` directly and never sets this, so replays cannot inflate
-		// a stage that is read against `freeAccessWindowGranted` — which is once-per-window by
-		// construction. Same discipline as `markExpiryReported`.
+		// Only a first run should contribute an onboarding outcome.
 		isFirstRun = true
 	}
 
