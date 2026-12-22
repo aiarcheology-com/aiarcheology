@@ -385,11 +385,9 @@ class DependencyContainer {
 
 	/// The value a **launch-captured** flag should be resolved with (AIA-0513).
 	///
-	/// Explicit launch pins take precedence over the previous session's mirrored dashboard value. Reading the live snapshot here
-	/// instead would capture the compiled default on every launch, because the ConfigCat SDK has
-	/// not synced when the composition root runs — that is the whole defect. The snapshot fallback
-	/// serves exactly the cases with no mirror: a genuine first launch, and tests, where the static
-	/// provider IS synchronous.
+	/// A launch pin wins over the previous session's mirrored dashboard value. Only when
+	/// both are absent do we use the snapshot, as on first launch or with a synchronous
+	/// test provider. ConfigCat may still be returning compiled defaults during startup.
 	///
 	/// Only for flags captured once per session. Anything read live must use the published
 	/// snapshot so it still tracks changes within a session.

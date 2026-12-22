@@ -394,6 +394,22 @@ final class HeadlessBuildTests: XCTestCase {
 		XCTAssertTrue(HeadlessBuild.buildsUsing(derivedData: "/tmp/ML", processes: processes).isEmpty)
 	}
 
+	func testRelativeDerivedDataUsesTheBuildsOwnWorkingDirectory() {
+		let other = URL(fileURLWithPath: "/tmp/other checkout", isDirectory: true)
+		let target = "/tmp/ML Browser/.deriveddata"
+		func build(_ path: String) -> [String] {
+			HeadlessBuild.resolvingDerivedData(in: ["xcodebuild", "-derivedDataPath", path]) { other }
+		}
+		let sameName = build(".deriveddata")
+		let sameDirectory = build("../ML Browser/.deriveddata")
+		XCTAssertEqual(HeadlessBuild.buildsUsing(derivedData: target, processes: [sameName, sameDirectory]), [sameDirectory])
+		let absolute = HeadlessBuild.resolvingDerivedData(in: ["xcodebuild", "-derivedDataPath", target]) {
+			XCTFail("Absolute paths need no process directory")
+			return other
+		}
+		XCTAssertEqual(absolute.last, target)
+	}
+
 	func testProcessArgumentsPreserveBoundariesAndStopBeforeEnvironment() throws {
 		var data = withUnsafeBytes(of: Int32(5)) { Data($0) }
 		data.append(contentsOf: "/bin/xcodebuild\0\0\0xcodebuild\0\0".utf8)

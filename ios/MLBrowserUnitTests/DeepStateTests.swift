@@ -231,13 +231,15 @@ final class DeepStateTests: XCTestCase {
 
     func testLoadFailureProbeOnlyObservesNewFailuresForItsModel() {
         let id = UUID()
-        deepState.driverLoadFailures.send(id)
+        let unrelated = CocoaError(.fileReadUnknown)
+        deepState.driverLoadFailures.send((id, unrelated))
         let probe = LoadFailureProbe(deep: deepState, id: id)
-        deepState.driverLoadFailures.send(UUID())
-        deepState.deepStateError = CocoaError(.fileReadUnknown)
-        XCTAssertFalse(probe.failed)
-        deepState.driverLoadFailures.send(id)
-        XCTAssertTrue(probe.failed)
+        deepState.driverLoadFailures.send((UUID(), unrelated))
+        deepState.deepStateError = unrelated
+        XCTAssertNil(probe.error)
+        let expected = CocoaError(.fileReadCorruptFile)
+        deepState.driverLoadFailures.send((id, expected))
+        XCTAssertEqual(probe.error as? CocoaError, expected)
     }
 
     func testSetEnabled_leavesDetachedConfigurationUnchanged() throws {

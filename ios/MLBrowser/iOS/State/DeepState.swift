@@ -35,7 +35,7 @@ final class DeepState: ObservableObject {
 
 #if DEBUG
 	/// Automation waits for one driver. Cleanup errors and superseded loads cannot settle that wait.
-	let driverLoadFailures = PassthroughSubject<UUID, Never>()
+	let driverLoadFailures = PassthroughSubject<(id: UUID, error: Error), Never>()
 #endif
 
 	init(dataController: DataController) {
@@ -135,7 +135,7 @@ final class DeepState: ObservableObject {
 				DefaultCrashReporter.shared.recordError(error, context: ["operation": "loadDriver", "configId": entityId.uuidString])
 #if DEBUG
 				if driverLoadGenerations[entityId] == loadGeneration {
-					driverLoadFailures.send(entityId)
+					driverLoadFailures.send((id: entityId, error: error))
 				}
 #endif
 				self.deepStateError = error

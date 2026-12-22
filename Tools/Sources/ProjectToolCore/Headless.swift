@@ -63,10 +63,24 @@ public enum HeadlessBuild {
 		var arguments: [String] = []
 		for _ in 0..<count {
 			guard let terminator = bytes.firstIndex(of: 0) else { throw invalid }
+			// Preserve argument positions even if an unrelated argument is not UTF-8.
+			// swiftlint:disable:next optional_data_string_conversion
 			arguments.append(String(decoding: bytes[..<terminator], as: UTF8.self))
 			bytes = bytes[(terminator + 1)...]
 		}
 		return arguments
+	}
+
+	/// A relative path belongs to the build's checkout. Only query its cwd when necessary.
+	public static func resolvingDerivedData(in arguments: [String], workingDirectory: () throws -> URL) rethrows -> [String] {
+		var resolved = arguments
+		for index in arguments.indices.dropFirst() where arguments[index - 1] == "-derivedDataPath" {
+			let path = arguments[index]
+			if !path.hasPrefix("/") {
+				resolved[index] = try workingDirectory().appendingPathComponent(path).path
+			}
+		}
+		return resolved
 	}
 
 	static func buildsUsing(derivedData: String, processes: [[String]]) -> [[String]] {

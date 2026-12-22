@@ -606,7 +606,7 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 	}
 
 	/// The drawer switch's own call, then — for `enable` — the load it sets off: the action returns
-	/// once the driver is registered, or fails with the load error the app publishes.
+	/// once the driver is registered, or reports that driver's current load error.
 	private static func setEnabled(_ enabled: Bool, arguments: Arguments, parts: HeadlessAppParts) async throws -> JSONValue? {
 		let rawID = try arguments.string("id")
 		guard let id = UUID(uuidString: rawID),
@@ -621,10 +621,10 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 			throw HeadlessError(.invalidArgument, "'\(rawID)' has no model type yet; the menu does not let it be switched on")
 		}
 		let settled = try await HeadlessWait.until(timeout: enabled ? loadTimeout : .seconds(10)) {
-			loadFailure?.failed == true || isLoaded(id, in: deep) == enabled
+			loadFailure?.error != nil || isLoaded(id, in: deep) == enabled
 		}
-		if loadFailure?.failed == true, !isLoaded(id, in: deep) {
-			throw HeadlessError(.actionFailed, "the selected model failed to load")
+		if let error = loadFailure?.error, !isLoaded(id, in: deep) {
+			throw HeadlessError(.actionFailed, "the selected model failed to load: \(error.localizedDescription)")
 		}
 		guard settled else {
 			throw HeadlessError(.timeout, "the model did not \(enabled ? "load" : "unload") in time")
@@ -636,13 +636,13 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 /// A non-replaying subscription scoped to the current enable action.
 @MainActor
 final class LoadFailureProbe {
-	private(set) var failed = false
+	private(set) var error: Error?
 	private var subscription: AnyCancellable?
 
 	init(deep: DeepState, id: UUID) {
 		subscription = deep.driverLoadFailures
-			.filter { $0 == id }
-			.sink { [weak self] _ in self?.failed = true }
+			.filter { $0.id == id }
+			.sink { [weak self] failure in self?.error = failure.error }
 	}
 }
 

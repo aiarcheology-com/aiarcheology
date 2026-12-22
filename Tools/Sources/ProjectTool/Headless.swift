@@ -50,6 +50,8 @@ struct Headless: AsyncParsableCommand {
 	guard task.terminationStatus == 0, !data.isEmpty else {
 		throw ValidationError("Could not list running builds (ps exit \(task.terminationStatus))")
 	}
+	// One malformed process name must not hide a different, valid xcodebuild entry.
+	// swiftlint:disable:next optional_data_string_conversion
 	return try String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line in
 		let fields = line.split(whereSeparator: \.isWhitespace)
 		guard fields.count == 2, fields[1] == "xcodebuild", let pid = pid_t(fields[0]) else { return nil }
@@ -62,6 +64,20 @@ struct Headless: AsyncParsableCommand {
 			if errno == ESRCH { return nil } // The build has already exited.
 			throw ValidationError("Could not check the arguments of xcodebuild \(pid)")
 		}
-		return try HeadlessBuild.arguments(from: buffer.prefix(size))
+		let arguments = try HeadlessBuild.arguments(from: buffer.prefix(size))
+		return try HeadlessBuild.resolvingDerivedData(in: arguments) {
+			var info = proc_vnodepathinfo()
+			let length = Int32(MemoryLayout.size(ofValue: info))
+			guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, length) == length else {
+				throw ValidationError("Could not check the working directory of xcodebuild \(pid)")
+			}
+			let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { bytes in
+				String(bytes: bytes.prefix { $0 != 0 }, encoding: .utf8)
+			}
+			guard let path, path.hasPrefix("/") else {
+				throw ValidationError("Invalid working directory for xcodebuild \(pid)")
+			}
+			return URL(fileURLWithPath: path, isDirectory: true)
+		}
 	}
 }
