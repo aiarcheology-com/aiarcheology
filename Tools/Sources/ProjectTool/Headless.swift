@@ -68,7 +68,9 @@ struct Headless: AsyncParsableCommand {
 		return try HeadlessBuild.resolvingDerivedData(in: arguments) {
 			var info = proc_vnodepathinfo()
 			let length = Int32(MemoryLayout.size(ofValue: info))
-			guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, length) == length else {
+			let count = proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, length)
+			guard count == length else {
+				if count <= 0 && errno == ESRCH { return nil }
 				throw ValidationError("Could not check the working directory of xcodebuild \(pid)")
 			}
 			let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { bytes in

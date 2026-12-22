@@ -72,12 +72,14 @@ public enum HeadlessBuild {
 	}
 
 	/// A relative path belongs to the build's checkout. Only query its cwd when necessary.
-	public static func resolvingDerivedData(in arguments: [String], workingDirectory: () throws -> URL) rethrows -> [String] {
+	/// A nil directory means the process exited between lookups. Other failures must propagate.
+	public static func resolvingDerivedData(in arguments: [String], workingDirectory: () throws -> URL?) rethrows -> [String]? {
 		var resolved = arguments
 		for index in arguments.indices.dropFirst() where arguments[index - 1] == "-derivedDataPath" {
 			let path = arguments[index]
 			if !path.hasPrefix("/") {
-				resolved[index] = try workingDirectory().appendingPathComponent(path).path
+				guard let directory = try workingDirectory() else { return nil }
+				resolved[index] = directory.appendingPathComponent(path).path
 			}
 		}
 		return resolved

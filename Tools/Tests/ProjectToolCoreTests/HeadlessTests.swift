@@ -394,20 +394,26 @@ final class HeadlessBuildTests: XCTestCase {
 		XCTAssertTrue(HeadlessBuild.buildsUsing(derivedData: "/tmp/ML", processes: processes).isEmpty)
 	}
 
-	func testRelativeDerivedDataUsesTheBuildsOwnWorkingDirectory() {
+	func testRelativeDerivedDataUsesTheBuildsOwnWorkingDirectory() throws {
 		let other = URL(fileURLWithPath: "/tmp/other checkout", isDirectory: true)
 		let target = "/tmp/ML Browser/.deriveddata"
-		func build(_ path: String) -> [String] {
-			HeadlessBuild.resolvingDerivedData(in: ["xcodebuild", "-derivedDataPath", path]) { other }
+		func build(_ path: String) throws -> [String] {
+			try XCTUnwrap(HeadlessBuild.resolvingDerivedData(in: ["xcodebuild", "-derivedDataPath", path]) { other })
 		}
-		let sameName = build(".deriveddata")
-		let sameDirectory = build("../ML Browser/.deriveddata")
+		let sameName = try build(".deriveddata")
+		let sameDirectory = try build("../ML Browser/.deriveddata")
 		XCTAssertEqual(HeadlessBuild.buildsUsing(derivedData: target, processes: [sameName, sameDirectory]), [sameDirectory])
 		let absolute = HeadlessBuild.resolvingDerivedData(in: ["xcodebuild", "-derivedDataPath", target]) {
 			XCTFail("Absolute paths need no process directory")
 			return other
 		}
-		XCTAssertEqual(absolute.last, target)
+		XCTAssertEqual(absolute?.last, target)
+	}
+
+	func testRelativeDerivedDataSkipsExitedBuildsButPropagatesLookupErrors() {
+		let arguments = ["xcodebuild", "-derivedDataPath", ".deriveddata"]
+		XCTAssertNil(HeadlessBuild.resolvingDerivedData(in: arguments) { nil })
+		XCTAssertThrowsError(try HeadlessBuild.resolvingDerivedData(in: arguments) { throw POSIXError(.EACCES) })
 	}
 
 	func testProcessArgumentsPreserveBoundariesAndStopBeforeEnvironment() throws {
