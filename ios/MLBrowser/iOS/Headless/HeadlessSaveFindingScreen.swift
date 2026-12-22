@@ -58,9 +58,8 @@ struct HeadlessSaveFindingScreen: HeadlessScreen {
 			HeadlessAction("save") { arguments in
 				try await Self.save(arguments: arguments, parts: parts, capture: capture)
 			},
-			HeadlessAction("cancel", narrowedTo: [.route(closeTarget())]) { _ in
+			HeadlessAction("cancel", narrowedTo: [.route(closeTarget())]) {
 				capture.cancel()
-				return nil
 			}
 		]
 	}

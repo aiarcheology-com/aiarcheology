@@ -44,13 +44,13 @@ struct HeadlessFindingsScreen: HeadlessScreen {
 			]
 		}
 		let usage: JSONValue = findingsSync.usage.map { usage in
-			["used": .number(Double(usage.used)), "limit": .number(Double(usage.limit))]
+			["used": JSONValue(usage.used), "limit": JSONValue(usage.limit)]
 		} ?? .null
 		return [
 			"findings": .array(findings),
 			"usage": usage,
-			"pendingUploadCount": .number(Double(findingsSync.pendingUploadCount)),
-			"parkedCount": .number(Double(findingsSync.parkedCount))
+			"pendingUploadCount": JSONValue(findingsSync.pendingUploadCount),
+			"parkedCount": JSONValue(findingsSync.parkedCount)
 		]
 	}
 
@@ -60,16 +60,14 @@ struct HeadlessFindingsScreen: HeadlessScreen {
 		let presentation = parts.chromeState.drawerPresentation
 		let findingsSync = parts.findingsSync
 		var actions = [
-			HeadlessAction("close", narrowedTo: [.route(closeTarget())]) { _ in
+			HeadlessAction("close", narrowedTo: [.route(closeTarget())]) {
 				presentation.isFindingsPresented = false
-				return nil
 			}
 		]
 		// Pull-to-refresh, which the list gates on a configured Worker.
 		if findingsSync.isCloudConfigured {
-			actions.append(HeadlessAction("refresh") { _ in
+			actions.append(HeadlessAction("refresh") {
 				await findingsSync.syncNow()?.value
-				return nil
 			})
 		}
 		// The Synchronize button, with a signed-in account to act for. Signed out it opens the
@@ -184,15 +182,15 @@ struct HeadlessBackupConsentScreen: HeadlessScreen {
 	}()
 
 	func state() -> JSONValue {
-		["count": .number(Double(findingsSync.backupConsentRequest?.count ?? 0))]
+		["count": JSONValue(findingsSync.backupConsentRequest?.count ?? 0)]
 	}
 
 	func actions() -> [HeadlessAction] {
 		[
-			HeadlessAction("accept") { [findingsSync] _ in
+			HeadlessAction("accept") { [findingsSync] in
 				try await Self.answer(accepted: true, findingsSync: findingsSync)
 			},
-			HeadlessAction("decline") { [findingsSync] _ in
+			HeadlessAction("decline") { [findingsSync] in
 				try await Self.answer(accepted: false, findingsSync: findingsSync)
 			}
 		]
@@ -200,14 +198,13 @@ struct HeadlessBackupConsentScreen: HeadlessScreen {
 
 	/// The card's own call, awaited: the answer has been applied — and on accept the upload tried —
 	/// before the response.
-	private static func answer(accepted: Bool, findingsSync: FindingsSyncCoordinator) async throws -> JSONValue? {
+	private static func answer(accepted: Bool, findingsSync: FindingsSyncCoordinator) async throws {
 		// This screen exists only while a request is pending, so nil means the account signed in now
 		// is not the one it asked about. The coordinator has dropped the question unanswered.
 		guard let task = findingsSync.answerBackupConsent(accepted: accepted) else {
 			throw HeadlessError(.actionFailed, "the answer was not applied: the question was for another account")
 		}
 		await task.value
-		return nil
 	}
 }
 

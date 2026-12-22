@@ -67,8 +67,8 @@ public enum HeadlessBuild {
 
 /// ML Browser's headless devices and container layout.
 ///
-/// Agents share this machine's simulators. The kit's tooling creates, boots, erases or shuts down
-/// only devices named with `namePrefix`, and resolves devices by that name alone.
+/// The kit scopes installations and simulator templates to this prefix. A fresh launch can
+/// replace an installation with a clone, so its UDID is only valid for the current launch.
 public enum HeadlessDevice {
 
 	public static let namePrefix = "aia-headless-"
@@ -347,7 +347,7 @@ public struct MLBrowserHeadless: HeadlessProject {
 				guard let seconds = Int(value) else {
 					throw HeadlessUsageError("--free-access-ends-in expects whole seconds, got '\(value)'")
 				}
-				launch["freeAccessEndsIn"] = .number(Double(seconds))
+				launch["freeAccessEndsIn"] = JSONValue(seconds)
 			},
 			// As a scenario's `stage`, so it gets the same validation and staging.
 			HeadlessUpOption("image", help: "Stage a .png/.jpg/.jpeg from the repository, path relative to its root, in the app's container", repeatable: true) { launch, value in

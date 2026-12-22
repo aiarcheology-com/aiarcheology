@@ -155,7 +155,7 @@ struct HeadlessLaunchOptions: Equatable {
 			"stagedImages": .array(stagedImages.map(JSONValue.string))
 		]
 		members["mockSubscription"] = mockSubscription.map(JSONValue.string)
-		members["freeAccessEndsIn"] = freeAccessEndsIn.map { .number(Double($0)) }
+		members["freeAccessEndsIn"] = freeAccessEndsIn.map { JSONValue($0) }
 		members["appMoves"] = .string(appMoves.rawValue)
 		return .object(members)
 	}

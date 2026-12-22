@@ -1,12 +1,13 @@
 {
-  "originHash" : "203d12c708e7e97eb5f0607397f297712745d33bc509448a4977405a68c1b12f",
+  "originHash" : "39cebe9e10c1e19762fe8a37659fa13b70aa6269f7170de30c11fa328e2e75a6",
   "pins" : [
     {
       "identity" : "headlesskit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/aiarcheology-com/HeadlessKit.git",
       "state" : {
-        "revision" : "187f4d94cd05250ae6db86dbc61a5c205b187c44"
+        "revision" : "3994d1cd8a443a421fdf7a5a58e9267ce4167ed7",
+        "version" : "1.4.0"
       }
     },
     {

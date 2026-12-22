@@ -94,11 +94,10 @@ struct HeadlessAccountScreen: HeadlessScreen {
 		// The web screen's sign-in offer, the other way this screen is up: the model the web screen binds to.
 		let offer = parts.chromeState.saveFindingPresentation
 		var actions = [
-			HeadlessAction("close", narrowedTo: [.route(closeTarget())]) { _ in
+			HeadlessAction("close", narrowedTo: [.route(closeTarget())]) {
 				presentation.dismissAccount()
 				// The offer's `SignInSheet` Cancel.
 				offer.dismissSignInOffer()
-				return nil
 			}
 		]
 		switch parts.authState.effectiveContext {
@@ -152,7 +151,7 @@ struct HeadlessAccountScreen: HeadlessScreen {
 			})
 		}
 		// Returns once the local removal is done, as Settings does: neither starts a sync here.
-		actions.append(HeadlessAction("remove-all-findings") { _ in
+		actions.append(HeadlessAction("remove-all-findings") {
 			do {
 				try await findingRepository.removeAllFindings()
 			} catch {
@@ -160,7 +159,6 @@ struct HeadlessAccountScreen: HeadlessScreen {
 				let nsError = error as NSError
 				throw HeadlessError(.actionFailed, "the findings could not be removed (\(nsError.domain) \(nsError.code))")
 			}
-			return nil
 		})
 		return actions
 	}

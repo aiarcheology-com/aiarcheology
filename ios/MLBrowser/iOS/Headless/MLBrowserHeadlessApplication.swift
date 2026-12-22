@@ -360,7 +360,7 @@ struct HeadlessWelcomeScreen: HeadlessScreen {
 
 	func state() -> JSONValue {
 		switch gate.presentedPrompt {
-		case let .freeAccess(prompt): ["offer": "freeAccess", "days": .number(Double(prompt.days))]
+		case let .freeAccess(prompt): ["offer": "freeAccess", "days": JSONValue(prompt.days)]
 		case .introduction: ["offer": "introduction"]
 		case nil: [:]
 		}
@@ -369,11 +369,10 @@ struct HeadlessWelcomeScreen: HeadlessScreen {
 	func actions() -> [HeadlessAction] {
 		guard let presented = gate.presentedPrompt else { return [] }
 		return [
-			HeadlessAction("continue") { [gate] _ in
+			HeadlessAction("continue") { [gate] in
 				// The button's own call. Lowering the screen releases the claim and starts an armed
 				// tour in the same call, as it does in the app.
 				gate.continueWelcome(presented)
-				return nil
 			}
 		]
 	}
@@ -393,15 +392,14 @@ struct HeadlessTourScreen: HeadlessScreen {
 	]
 
 	func state() -> JSONValue {
-		["active": .bool(tour.isActive), "step": .number(Double(tour.currentIndex))]
+		["active": .bool(tour.isActive), "step": JSONValue(tour.currentIndex)]
 	}
 
 	func actions() -> [HeadlessAction] {
 		[
-			HeadlessAction("skip") { [tour] _ in
+			HeadlessAction("skip") { [tour] in
 				// The root gate's coordinator has already started it, as the view's does.
 				tour.skip()
-				return nil
 			}
 		]
 	}
@@ -435,13 +433,11 @@ struct HeadlessConsentScreen: HeadlessScreen {
 	func actions() -> [HeadlessAction] {
 		guard isPending == false else { return [] }
 		return [
-			HeadlessAction("allow") { [analytics] _ in
+			HeadlessAction("allow") { [analytics] in
 				analytics.chooseAnalytics(enabled: true)
-				return nil
 			},
-			HeadlessAction("deny") { [analytics] _ in
+			HeadlessAction("deny") { [analytics] in
 				analytics.chooseAnalytics(enabled: false)
-				return nil
 			}
 		]
 	}
@@ -472,10 +468,9 @@ struct HeadlessHomeScreen: HeadlessScreen {
 	func actions() -> [HeadlessAction] {
 		let capture = capture
 		var actions = [
-			HeadlessAction("open-drawer") { [chromeState] _ in
+			HeadlessAction("open-drawer") { [chromeState] in
 				// The toolbar's menu button.
 				chromeState.togglingSideMenu()
-				return nil
 			}
 		]
 		// Staged images stand in for the page snapshot the web screen detects on; with none staged
@@ -513,7 +508,7 @@ struct HeadlessHomeScreen: HeadlessScreen {
 		}
 		return ["detections": .array(detections.map { detection in
 			[
-				"index": .number(Double(detection.index)),
+				"index": JSONValue(detection.index),
 				"label": .string(detection.label),
 				"confidence": .number(HeadlessSaveFindingScreen.rounded(detection.confidence))
 			]
@@ -570,9 +565,8 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 		// The drawer's sheets: the model the drawer view binds to.
 		let presentation = parts.chromeState.drawerPresentation
 		var actions = [
-			HeadlessAction("close") { _ in
+			HeadlessAction("close") {
 				parts.chromeState.togglingSideMenu()
-				return nil
 			},
 			HeadlessAction("enable") { arguments in
 				try await Self.setEnabled(true, arguments: arguments, parts: parts)
@@ -582,17 +576,15 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 			}
 		]
 		// The Findings row, always in the menu; the tour disables it, but the tour has its own route.
-		actions.append(HeadlessAction("open-findings") { _ in
+		actions.append(HeadlessAction("open-findings") {
 			presentation.isFindingsPresented = true
 			// What the list does as it appears, in the screenshot directory these parts name.
 			await parts.findingsSync.activateFindings(directory: parts.findingsDirectory)?.value
-			return nil
 		})
 		// The footer's own rule: offered while its row is tappable.
 		if let offer = DrawerPresentation.accountOffer(for: parts.authState.effectiveContext), offer != .offline {
-			actions.append(HeadlessAction("open-account") { _ in
+			actions.append(HeadlessAction("open-account") {
 				presentation.presentAccount(offer, usesRealAuth: parts.usesRealAuth)
-				return nil
 			})
 		}
 		return actions
