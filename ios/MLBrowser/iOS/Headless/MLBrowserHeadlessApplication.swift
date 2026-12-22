@@ -614,19 +614,17 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 			throw HeadlessError(.invalidArgument, "no model '\(rawID)' in the menu")
 		}
 		let deep = parts.deep
-		let loadFailure = LoadFailureProbe(deep: deep)
+		let loadFailure = enabled ? LoadFailureProbe(deep: deep, id: id) : nil
 		do {
 			try deep.setEnabled(enabled, for: configuration)
 		} catch DeepState.EnableError.invalidModelType {
 			throw HeadlessError(.invalidArgument, "'\(rawID)' has no model type yet; the menu does not let it be switched on")
 		}
 		let settled = try await HeadlessWait.until(timeout: enabled ? loadTimeout : .seconds(10)) {
-			loadFailure.error != nil || isLoaded(id, in: deep) == enabled
+			loadFailure?.failed == true || isLoaded(id, in: deep) == enabled
 		}
-		// `DeepState` publishes errors from every model and from cleanup, not only this load, so an error
-		// fails the action only if this model did not reach the requested state after all.
-		if let error = loadFailure.error, isLoaded(id, in: deep) != enabled {
-			throw HeadlessError(.actionFailed, "the model did not \(enabled ? "load" : "unload"): \(error.localizedDescription)")
+		if loadFailure?.failed == true, !isLoaded(id, in: deep) {
+			throw HeadlessError(.actionFailed, "the selected model failed to load")
 		}
 		guard settled else {
 			throw HeadlessError(.timeout, "the model did not \(enabled ? "load" : "unload") in time")
@@ -635,20 +633,16 @@ struct HeadlessDrawerScreen: HeadlessScreen {
 	}
 }
 
-/// Watches `DeepState` for a load error published after it was created.
+/// A non-replaying subscription scoped to the current enable action.
 @MainActor
-private final class LoadFailureProbe {
-	private(set) var error: Error?
+final class LoadFailureProbe {
+	private(set) var failed = false
 	private var subscription: AnyCancellable?
 
-	init(deep: DeepState) {
-		// `dropFirst`: the publisher replays the current value, which may be an old error.
-		subscription = deep.deepStateErrorPublisher
-			.dropFirst()
-			.compactMap { $0 }
-			.sink { [weak self] error in
-				self?.error = error
-			}
+	init(deep: DeepState, id: UUID) {
+		subscription = deep.driverLoadFailures
+			.filter { $0 == id }
+			.sink { [weak self] _ in self?.failed = true }
 	}
 }
 

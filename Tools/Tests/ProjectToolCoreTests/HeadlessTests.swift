@@ -116,6 +116,7 @@ final class HeadlessLaunchArgumentsTests: XCTestCase {
 			["mockSubscriptions": "subscribed"],
 			["mockSubscription": "yes"],
 			["flags": ["isPaymentsEnabled": "true"]],
+			["flags": ["isPaymentEnabled": true]],
 			["flags": true],
 			["stages": ["images/site.png"]]
 		]
@@ -381,17 +382,35 @@ final class HeadlessBuildTests: XCTestCase {
 	}
 
 	func testBuildsUsingFindsOnlyXcodebuildOnTheSameDerivedData() {
-		let ps = """
-		/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -workspace ios/MLBrowser.xcworkspace -derivedDataPath /r/.deriveddata -testPlan MLBrowserUnitTests
-		xcodebuild build -derivedDataPath /r/.deriveddata/ -scheme MLBrowser
-		/usr/bin/xcodebuild build -derivedDataPath /r/.deriveddata-localization
-		/bin/zsh -c xcodebuild test -derivedDataPath /r/.deriveddata
-		/usr/bin/grep -derivedDataPath /r/.deriveddata
-		/usr/bin/xcodebuild -version
-		"""
-		XCTAssertEqual(HeadlessBuild.buildsUsing(derivedData: "/r/.deriveddata", psOutput: ps).count, 2)
-		XCTAssertEqual(HeadlessBuild.buildsUsing(derivedData: "/r/other", psOutput: ps), [])
+		let processes = [
+			["/Applications/Xcode Beta.app/Contents/Developer/usr/bin/xcodebuild", "test", "-derivedDataPath", "/tmp/ML Browser/dd"],
+			["xcodebuild", "build", "-derivedDataPath", "/tmp/ML Browser/dd/", "-scheme", "ML Browser"],
+			["/usr/bin/xcodebuild", "build", "-derivedDataPath", "/tmp/ML Browser/dd-localization"],
+			["/bin/zsh", "-c", "xcodebuild test -derivedDataPath /tmp/ML Browser/dd"],
+			["/usr/bin/grep", "-derivedDataPath", "/tmp/ML Browser/dd"],
+			["/usr/bin/xcodebuild", "-version"]
+		]
+		XCTAssertEqual(HeadlessBuild.buildsUsing(derivedData: "/tmp/ML Browser/dd", processes: processes), Array(processes.prefix(2)))
+		XCTAssertTrue(HeadlessBuild.buildsUsing(derivedData: "/tmp/ML", processes: processes).isEmpty)
 	}
+
+	func testProcessArgumentsPreserveBoundariesAndStopBeforeEnvironment() throws {
+		var data = withUnsafeBytes(of: Int32(5)) { Data($0) }
+		data.append(contentsOf: "/bin/xcodebuild\0\0\0xcodebuild\0\0".utf8)
+		data.append(0xFF)
+		data.append(contentsOf: "\0-derivedDataPath\0/tmp/ML Browser\0EXTRA=value\0".utf8)
+		XCTAssertEqual(try HeadlessBuild.arguments(from: data), ["xcodebuild", "", "\u{FFFD}", "-derivedDataPath", "/tmp/ML Browser"])
+		XCTAssertThrowsError(try HeadlessBuild.arguments(from: data.prefix(12)))
+	}
+
+	func testAcceptedFlagsMatchTheAppsDeclaredKeys() throws {
+		let file = Self.repository.appendingPathComponent("ios/MLBrowser/iOS/State/FeatureFlags.swift")
+		let source = try String(contentsOf: file, encoding: .utf8)
+		let keys = source.matches(of: #/case \w+ = "(is\w+)"/#).map { String($0.1) }
+		XCTAssertFalse(keys.isEmpty)
+		XCTAssertEqual(Set(keys), HeadlessLaunchArguments.flagNames)
+	}
+
 }
 
 /// ML Browser's `HeadlessProject` (AIA-1008): what the kit's commands know about the app.
@@ -413,7 +432,7 @@ final class MLBrowserHeadlessTests: XCTestCase {
 		root: URL = MLBrowserHeadlessTests.repository,
 		environment: [String: String] = [:],
 		runTool: @escaping @Sendable (String, [String]) throws -> Int32 = { _, _ in 0 },
-		processList: @escaping @Sendable () throws -> String = { "" }
+		processList: @escaping @Sendable () throws -> [[String]] = { [] }
 	) -> MLBrowserHeadless {
 		MLBrowserHeadless(root: root, environment: environment, runTool: runTool, processList: processList)
 	}
@@ -611,7 +630,7 @@ final class MLBrowserHeadlessTests: XCTestCase {
 	/// The fixture fetch, then the destination (only after the preflight), then xcodebuild.
 	func testTheBuildRunsInUnittestShsOrder() async throws {
 		let calls = Calls()
-		let project = project(environment: ["DERIVED_DATA_PATH": "/dd", "SPM_CACHE_PATH": "/spm"], runTool: { command, arguments in
+		let project = project(environment: ["DERIVED_DATA_PATH": scratch.path, "SPM_CACHE_PATH": "/spm"], runTool: { command, arguments in
 			calls.append(([command] + arguments).joined(separator: " "))
 			return 0
 		})
@@ -622,13 +641,13 @@ final class MLBrowserHeadlessTests: XCTestCase {
 		XCTAssertEqual(calls.all, [
 			"scripts/fetch_apple_test_models.sh",
 			"destination",
-			(["xcodebuild"] + HeadlessBuild.xcodebuildArguments(destinationUDID: "UDID", derivedData: "/dd", packageCache: "/spm")).joined(separator: " ")
+			(["xcodebuild"] + HeadlessBuild.xcodebuildArguments(destinationUDID: "UDID", derivedData: scratch.path, packageCache: "/spm")).joined(separator: " ")
 		])
 	}
 
 	func testAFailedBuildStepSaysWhichAndStops() async throws {
 		let calls = Calls()
-		let project = project(runTool: { command, _ in
+		let project = project(environment: ["DERIVED_DATA_PATH": scratch.path], runTool: { command, _ in
 			calls.append(command)
 			return command == "xcodebuild" ? 65 : 0
 		})
@@ -638,22 +657,43 @@ final class MLBrowserHeadlessTests: XCTestCase {
 		} catch {
 			XCTAssertEqual("\(error)", "xcodebuild failed with exit code 65")
 		}
-		let fetchFails = self.project(runTool: { _, _ in 3 })
+		XCTAssertEqual(calls.all, ["scripts/fetch_apple_test_models.sh", "xcodebuild"])
+		let fetchFails = self.project(environment: ["DERIVED_DATA_PATH": scratch.path], runTool: { command, _ in
+			calls.append(command)
+			return 3
+		})
 		do {
 			try await fetchFails.build(destination: { XCTFail("no destination after a failed fetch"); return "" })
 			XCTFail("the build passed")
 		} catch {
 			XCTAssertEqual("\(error)", "scripts/fetch_apple_test_models.sh failed with exit code 3")
 		}
+		XCTAssertEqual(calls.all, ["scripts/fetch_apple_test_models.sh", "xcodebuild", "scripts/fetch_apple_test_models.sh"])
+	}
+
+	func testBuildLockCoversDestinationAndRejectsOtherBuildsAndInstalls() async throws {
+		let environment = ["DERIVED_DATA_PATH": scratch.path]
+		let other = project(environment: environment, runTool: { _, _ in XCTFail("unexpected tool"); return 0 })
+		try await project(environment: environment).build {
+			XCTAssertThrowsError(try other.willInstall()) { XCTAssertTrue($0 is HeadlessUsageError) }
+			do {
+				try await other.build { XCTFail("unexpected destination"); return "" }
+				XCTFail("second build acquired the lock")
+			} catch {
+				XCTAssertTrue(error is HeadlessUsageError)
+			}
+			return "UDID"
+		}
+		XCTAssertNoThrow(try DerivedDataLock(directory: scratch, exclusive: true))
 	}
 
 	func testABuildOnTheSharedDerivedDataRefusesBuildAndInstall() async throws {
 		let project = project(
-			environment: ["DERIVED_DATA_PATH": "/dd"],
+			environment: ["DERIVED_DATA_PATH": scratch.path],
 			runTool: { _, _ in XCTFail("nothing may run"); return 0 },
-			processList: { "/usr/bin/xcodebuild test -derivedDataPath /dd\n" }
+			processList: { [scratch] in [["/usr/bin/xcodebuild", "test", "-derivedDataPath", scratch.path]] }
 		)
-		let message = "another xcodebuild is using /dd; wait for it to finish (headless mode shares unittest.sh's DerivedData)"
+		let message = "another xcodebuild is using \(scratch.path); wait for it to finish (headless mode shares unittest.sh's DerivedData)"
 		do {
 			try await project.build(destination: { XCTFail("no destination"); return "" })
 			XCTFail("the build ran")
@@ -676,6 +716,8 @@ final class MLBrowserHeadlessTests: XCTestCase {
 			try plist.write(to: app.appendingPathComponent("Info.plist"))
 			if accepted {
 				XCTAssertNoThrow(try project.willInstall())
+				XCTAssertNoThrow(try DerivedDataLock(directory: project.derivedData, exclusive: false))
+				XCTAssertThrowsError(try DerivedDataLock(directory: project.derivedData, exclusive: true))
 			} else {
 				XCTAssertThrowsError(try project.willInstall()) { error in
 					XCTAssertTrue(error is HeadlessUsageError, "\(error)")

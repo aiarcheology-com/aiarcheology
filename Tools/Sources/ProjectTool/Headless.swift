@@ -36,19 +36,32 @@ struct Headless: AsyncParsableCommand {
 	}
 }
 
-/// `ps -axo command=`: every running command line, for the check that no build uses the DerivedData.
-@Sendable private func processList() throws -> String {
+/// Ask ps only for process identities. A printed command line loses argument boundaries.
+@Sendable private func processList() throws -> [[String]] {
 	let task = Process()
 	task.executableURL = URL(fileURLWithPath: "/bin/ps")
-	task.arguments = ["-axo", "command="]
+	task.arguments = ["-x", "-o", "pid=,ucomm="]
 	let output = Pipe()
 	task.standardOutput = output
 	task.standardError = FileHandle.nullDevice
 	try task.run()
 	let data = output.fileHandleForReading.readDataToEndOfFile()
 	task.waitUntilExit()
-	guard task.terminationStatus == 0 else {
-		throw ValidationError("/bin/ps -axo command= failed with exit code \(task.terminationStatus)")
+	guard task.terminationStatus == 0, !data.isEmpty else {
+		throw ValidationError("Could not list running builds (ps exit \(task.terminationStatus))")
 	}
-	return String(bytes: data, encoding: .utf8) ?? ""
+	return try String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line in
+		let fields = line.split(whereSeparator: \.isWhitespace)
+		guard fields.count == 2, fields[1] == "xcodebuild", let pid = pid_t(fields[0]) else { return nil }
+		var query = [CTL_KERN, KERN_PROCARGS2, pid]
+		var size = Int(sysconf(_SC_ARG_MAX))
+		guard size > 0 else { throw ValidationError("Could not determine the argument limit") }
+		var buffer = Data(count: size)
+		let result = buffer.withUnsafeMutableBytes { sysctl(&query, 3, $0.baseAddress, &size, nil, 0) }
+		guard result == 0 else {
+			if errno == ESRCH { return nil } // The build has already exited.
+			throw ValidationError("Could not check the arguments of xcodebuild \(pid)")
+		}
+		return try HeadlessBuild.arguments(from: buffer.prefix(size))
+	}
 }

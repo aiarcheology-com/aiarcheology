@@ -33,6 +33,11 @@ final class DeepState: ObservableObject {
 	/// loaded CoreML/Vision driver (AIA-0402, codex review).
 	private var driverLoadGenerations: [UUID: Int] = [:]
 
+#if DEBUG
+	/// Automation waits for one driver. Cleanup errors and superseded loads cannot settle that wait.
+	let driverLoadFailures = PassthroughSubject<UUID, Never>()
+#endif
+
 	init(dataController: DataController) {
 		self.dataController = dataController
 		self.assetStore = ModelAssetStore(dataController: dataController)
@@ -128,6 +133,11 @@ final class DeepState: ObservableObject {
 			} catch {
 				LoggingPolicy.error("Failed to load driver", error: error, logger: .drivers)
 				DefaultCrashReporter.shared.recordError(error, context: ["operation": "loadDriver", "configId": entityId.uuidString])
+#if DEBUG
+				if driverLoadGenerations[entityId] == loadGeneration {
+					driverLoadFailures.send(entityId)
+				}
+#endif
 				self.deepStateError = error
 			}
 		}
@@ -198,9 +208,9 @@ final class DeepState: ObservableObject {
 		if enabled, configuration.modelType == .invalid {
 			throw EnableError.invalidModelType
 		}
+		guard let context = configuration.managedObjectContext else { return .unchanged }
 		let wasEnabled = configuration.enabled
 		configuration.enabled = enabled
-		guard let context = configuration.managedObjectContext else { return .unchanged }
 		do {
 			try DeepConfiguration.save(in: context)
 		} catch {

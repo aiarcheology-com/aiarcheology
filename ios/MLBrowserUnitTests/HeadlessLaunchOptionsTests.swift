@@ -32,6 +32,11 @@ final class HeadlessLaunchOptionsTests: XCTestCase {
 		])
 	}
 
+	func test_repeatedMockSubscriptionEchoesTheFirstSelection() {
+		let options = HeadlessLaunchOptions(arguments: ["-mockSubscription", "subscribed", "-mockSubscription", "notSubscribed"])
+		XCTAssertEqual(options.json.value(at: "/mockSubscription"), "subscribed")
+	}
+
 	func test_readsRepeatedStagedImages_inLaunchOrder_andEchoesThem() {
 		let options = HeadlessLaunchOptions(arguments: [
 			"/path/ML Browser",

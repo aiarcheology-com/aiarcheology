@@ -117,16 +117,22 @@ final class ArchitectureTests: XCTestCase {
     private static func findImports(inLines lines: [String], relativePath: String, modules: Set<String>) -> [ImportFinding] {
         var findings: [ImportFinding] = []
 
+        let declaration = #/^\s*(?:(?:@\w+(?:\([^)]*\))?|public|internal|fileprivate|private|package)\s+)*import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(\w+)/#
         for (idx, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.hasPrefix("import ") else { continue }
-            let module = trimmed.replacingOccurrences(of: "import ", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard modules.contains(module) else { continue }
+            guard let match = line.firstMatch(of: declaration), modules.contains(String(match.1)) else { continue }
             findings.append(.init(relativePath: relativePath, lineNumber: idx + 1, line: line))
         }
 
         return findings
+    }
+
+    func testImportScanRecognizesDecoratedAndScopedImports() {
+        let lines = [
+            "@_exported import SwiftUI", "import struct SwiftUI.Color", "  import UIKit // views",
+            "@preconcurrency import UIKit", "public import SwiftUI", "import SwiftUIExtras", "// import UIKit"
+        ]
+        let findings = Self.findImports(inLines: lines, relativePath: "Test.swift", modules: ["SwiftUI", "UIKit"])
+        XCTAssertEqual(findings.map(\.lineNumber), [1, 2, 3, 4, 5])
     }
 
     private static func findLinesMatching(in fileURL: URL, regex pattern: String) throws -> [PatternFinding] {
@@ -594,7 +600,7 @@ final class ArchitectureTests: XCTestCase {
             let relativePath = Self.relativePath(for: fileURL)
             do {
                 let lines = try Self.readLines(of: fileURL)
-                offenders += Self.findImports(inLines: lines, relativePath: relativePath, modules: ["SwiftUI", "UIKit", "HeadlessKitUI"])
+                offenders += Self.findImports(inLines: lines, relativePath: relativePath, modules: ["SwiftUI", "UIKit", "HeadlessKitUI", "HeadlessKitUIKit", "HeadlessKitProbes"])
             } catch {
                 XCTFail("Headless adapter scan could not read \(relativePath): \(error) — failing closed.")
             }
@@ -602,7 +608,7 @@ final class ArchitectureTests: XCTestCase {
         XCTAssertTrue(
             offenders.isEmpty,
             """
-            Headless adapters must not import SwiftUI, UIKit or HeadlessKitUI — call the state objects the views call instead:
+            Headless adapters must not import SwiftUI, UIKit or HeadlessKit UI products — call the state objects the views call instead:
             \(offenders.map { "\($0.relativePath):\($0.lineNumber)  \($0.line)" }.joined(separator: "\n"))
             """
         )

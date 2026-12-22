@@ -229,6 +229,26 @@ final class DeepStateTests: XCTestCase {
 
     // MARK: - setEnabled (AIA-0970): the drawer switch and the headless actions share it
 
+    func testLoadFailureProbeOnlyObservesNewFailuresForItsModel() {
+        let id = UUID()
+        deepState.driverLoadFailures.send(id)
+        let probe = LoadFailureProbe(deep: deepState, id: id)
+        deepState.driverLoadFailures.send(UUID())
+        deepState.deepStateError = CocoaError(.fileReadUnknown)
+        XCTAssertFalse(probe.failed)
+        deepState.driverLoadFailures.send(id)
+        XCTAssertTrue(probe.failed)
+    }
+
+    func testSetEnabled_leavesDetachedConfigurationUnchanged() throws {
+        let entity = deepState.createConfiguration().entity
+        let config = DeepConfiguration(entity: entity, insertInto: nil)
+        config.modelType = .detector
+        config.enabled = false
+        XCTAssertEqual(try deepState.setEnabled(true, for: config), .unchanged)
+        XCTAssertFalse(config.enabled)
+    }
+
     func testSetEnabled_reportsTheChange_andSaves() throws {
         let config = deepState.createConfiguration()
         config.modelType = .detector

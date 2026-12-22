@@ -14,8 +14,8 @@ import ClerkKit
 /// The initial session check and the re-validation on every foreground moved to ``AppRuntime``
 /// (AIA-0970), so headless mode drives auth exactly as the app does. The observer stays here:
 /// it follows Clerk through the SwiftUI environment. Headless mode, which signs in
-/// programmatically (AIA-0974), refreshes auth itself after each sign-in and sign-out, and notices an
-/// out-of-band change only at the next foreground re-validation.
+/// programmatically (AIA-0974), refreshes auth after sign-in and publishes signed-out state
+/// directly on sign-out. It notices an out-of-band change at the next foreground re-validation.
 ///
 /// It must mount **once**, at a root that never swaps. Attached to a view that can be swapped, it
 /// would be torn down with it — and dropping the Clerk environment would silently disable the

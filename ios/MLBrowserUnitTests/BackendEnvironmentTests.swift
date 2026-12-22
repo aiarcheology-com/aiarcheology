@@ -143,10 +143,10 @@ extension BackendEnvironmentTests {
         continueAfterFailure = false
         let before = BackendEnvironment.current
 
-        let toCurrent = await BackendEnvironment.switch(to: before, isHeadlessMode: true)
+        let toCurrent = await BackendEnvironment.switch(to: before, simulateHeadlessForTesting: true)
         XCTAssertFalse(toCurrent, "headless mode must refuse even a switch to the backend in force")
 
-        let toProduction = await BackendEnvironment.switch(to: .production, isHeadlessMode: true)
+        let toProduction = await BackendEnvironment.switch(to: .production, simulateHeadlessForTesting: true)
         XCTAssertFalse(toProduction)
         XCTAssertEqual(BackendEnvironment.current, before)
     }
@@ -156,7 +156,7 @@ extension BackendEnvironmentTests {
     @MainActor
     func test_switch_toTheBackendInForce_succeedsOutsideHeadlessMode() async {
         let before = BackendEnvironment.current
-        let result = await BackendEnvironment.switch(to: before, isHeadlessMode: false)
+        let result = await BackendEnvironment.switch(to: before)
         XCTAssertTrue(result)
         XCTAssertEqual(BackendEnvironment.current, before)
     }

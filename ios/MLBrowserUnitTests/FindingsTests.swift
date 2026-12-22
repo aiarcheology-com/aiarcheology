@@ -52,6 +52,21 @@ final class FindingValidationTests: XCTestCase {
         XCTAssertEqual(Finding.count(in: moc, predicate: nil), 1)
     }
 
+    func testFindingsListBreaksEqualDateTiesByID() throws {
+        let date = Date()
+        for suffix in ["2", "1"] {
+            let finding = makeValidFinding()
+            finding.entityId = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-00000000000\(suffix)"))
+            finding.screenshotFilename = Finding.screenshotFilename(for: finding.entityId)
+            finding.creationDate_ = date
+            finding.transition(to: .draft)
+            finding.transition(to: .ready)
+        }
+        try Finding.save(in: moc)
+        let rows = try moc.fetch(Finding.findingsListFetchRequest())
+        XCTAssertEqual(rows.map { String($0.entityId.uuidString.suffix(1)) }, ["1", "2"])
+    }
+
     func testMissingTitle_FailsValidation() {
         let finding = makeValidFinding()
         finding.title = "   " // whitespace-only is treated as empty

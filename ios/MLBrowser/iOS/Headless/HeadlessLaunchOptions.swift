@@ -69,7 +69,8 @@ struct HeadlessLaunchOptions: Equatable {
 				guard let value, MockSubscriptionProvider.Outcome(rawValue: value) != nil else {
 					fatalError("-mockSubscription needs subscribed or notSubscribed, got \(value ?? "nothing")")
 				}
-				mockSubscription = value
+				// MockSubscriptionProvider.fromLaunchArguments uses the first occurrence.
+				if mockSubscription == nil { mockSubscription = value }
 				index += 2
 			case "-headlessFlag":
 				guard let value else { fatalError("-headlessFlag needs key=true|false") }

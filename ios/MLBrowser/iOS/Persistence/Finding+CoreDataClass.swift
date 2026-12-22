@@ -56,7 +56,11 @@ extension Finding {
     /// the same order.
     static func findingsListFetchRequest() -> NSFetchRequest<Finding> {
         let request: NSFetchRequest<Finding> = Finding.fetchRequest()
-        request.sortDescriptors = [NSSortDescriptor(keyPath: \Finding.creationDate_, ascending: false)]
+        // Synced findings can share a day-level timestamp.
+        request.sortDescriptors = [
+            NSSortDescriptor(keyPath: \Finding.creationDate_, ascending: false),
+            NSSortDescriptor(keyPath: \Finding.entityId, ascending: true)
+        ]
         request.predicate = NSPredicate(
             format: "%K == %@",
             #keyPath(Finding.lifeCycleString),

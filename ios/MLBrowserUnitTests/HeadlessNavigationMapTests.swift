@@ -56,17 +56,10 @@ enum HeadlessReachableStates {
 			&& (decision.isDrawerOpen || isSheetUp || decision.hasEverShownAnalyticsContent) {
 			return "the app proper is open behind a gate that has never shown it"
 		}
-		// A sheet is raised only from the app proper (`pick` on home, `save` for the sign-in offer, the
-		// drawer's `open-account` and `open-findings`), which a Welcome screen, the tour and the consent question cover. None of
-		// them is raised over a sheet by a modelled flow: the tour is armed only at launch, and the one
-		// path that raises the question mid-session, `sign-in`, closes the account screen first.
-		let isConsentOnScreen = decision.analyticsDisplay != .content || AnalyticsChoiceDisplay.asksOverContent(
-			presentation: decision.consentPresentation,
-			hasEverShownContent: decision.hasEverShownAnalyticsContent,
-			isAskDeferred: decision.isAskDeferred
-		)
-		if isSheetUp && (decision.presentedWelcome != nil || decision.isTourPendingOrRunning || isConsentOnScreen) {
-			return "a sheet is up under a Welcome screen, the tour or the consent question"
+		// Welcome and the tour are launch gates. A live flag change can bring the analytics
+		// question back over content while a sheet is still covering it.
+		if isSheetUp && (decision.presentedWelcome != nil || decision.isTourPendingOrRunning) {
+			return "a sheet is up under a Welcome screen or the tour"
 		}
 		return nil
 	}
@@ -266,6 +259,18 @@ final class HeadlessNavigationMapTests: XCTestCase {
 		return try XCTUnwrap(String(bytes: data, encoding: .utf8)) + "\n"
 	}
 
+	func test_backupAnswersCoverEveryRouteRevealedByDismissingTheQuestion() {
+		var destinations = Set<String>()
+		for var decision in HeadlessReachableStates.all where decision.route == .backupConsent {
+			decision.isBackupConsentPending = false
+			destinations.insert(decision.route.rawValue)
+		}
+		XCTAssertTrue(destinations.contains("consent"))
+		for action in ["accept", "decline"] {
+			XCTAssertEqual(Self.catalogTargets(of: action, on: "backup-consent", in: map), destinations)
+		}
+	}
+
 	// MARK: - Sheet exits (Tier 1)
 
 	/// Every reachable state showing a sheet closes to a route the map declares for that sheet's exit,
@@ -299,6 +304,7 @@ final class HeadlessNavigationMapTests: XCTestCase {
 		XCTAssertTrue(undeclared.isEmpty, "Closing a sheet can land where the map does not say:\n\(undeclared.sorted().joined(separator: "\n"))")
 
 		for (sheet, action, extra) in exits {
+			XCTAssertTrue(produced[sheet]?.contains("consent") == true, "\(sheet) can cover a new analytics question")
 			let declared = Self.catalogTargets(of: action, on: Route(sheet.rawValue), in: map) ?? []
 			XCTAssertEqual(
 				declared,

@@ -26,6 +26,9 @@ let package = Package(
         // pins the same revision in the Xcode project, and ProjectToolCoreTests fails when the
         // manifests or the three Package.resolved files (Tools, the workspace, the project)
         // disagree, so the tool and the app speak one wire protocol.
+        // A cold Xcode Cloud post-clone also fetches and compiles this dependency for
+        // ProjectTool setup. The app already resolves the same public source, and keeping one
+        // executable preserves the shared setup and headless toolchain and its pin checks.
         // Since 0.2.0 the kit compiles only under `DEBUG || HeadlessHost`, so an app's Release build
         // carries none of it (AIA-1006). ProjectTool is a host: the trait keeps the client and the
         // runner in a `-c release` build, and since 1.0.0 the simulator launcher behind `headless`

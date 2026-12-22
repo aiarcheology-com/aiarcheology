@@ -78,7 +78,9 @@
     { "on": "b", "name": "the finding arrives on b from the backend",
       "wait": { "condition": "finding-present", "arguments": { "id": "${finding}" }, "timeout": 60 } },
     { "on": "b", "name": "pull to refresh keeps the backed-up finding", "perform": { "action": "refresh" },
-      "expect": [ { "route": "findings" }, { "absent": "/result" }, { "equals": { "pointer": "/state/findings/0/id", "value": "${finding}" } } ] },
+      "expect": [ { "route": "findings" }, { "absent": "/result" },
+        { "equals": { "pointer": "/state/findings/0/id", "value": "${finding}" } },
+        { "equals": { "pointer": "/state/findings/0/backup", "value": "backedUp" } } ] },
     { "on": "b", "name": "b shows exactly that finding, backed up, with its image",
       "perform": { "action": "synchronize" },
       "expect": [
@@ -120,12 +122,14 @@
       "expect": [ { "equals": { "pointer": "/state/usage/used", "value": 0 } } ], "bestEffort": true },
     { "on": "a", "perform": { "action": "close" } },
     { "on": "a", "goto": "account" },
-    { "on": "a", "name": "a: sign out", "perform": { "action": "sign-out" } },
+    { "on": "a", "name": "a: sign out", "perform": { "action": "sign-out" },
+      "unless": [ { "equals": { "pointer": "/context/auth/accountPresent", "value": false } } ] },
     { "on": "b", "name": "b: answer a pending analytics question", "perform": { "action": "deny" }, "bestEffort": true, "unless": [ { "notRoute": "consent" } ] },
     { "on": "b", "name": "b: leave the findings or account sheet", "perform": { "action": "close" }, "bestEffort": true, "unless": [ { "notRoute": "findings" }, { "notRoute": "account" } ] },
     { "on": "b", "name": "b: decline a pending back-up question", "perform": { "action": "decline" }, "bestEffort": true, "unless": [ { "notRoute": "backup-consent" } ] },
     { "on": "b", "name": "b: reach the menu", "goto": "drawer", "bestEffort": true },
     { "on": "b", "goto": "account" },
-    { "on": "b", "name": "b: sign out", "perform": { "action": "sign-out" } }
+    { "on": "b", "name": "b: sign out", "perform": { "action": "sign-out" },
+      "unless": [ { "equals": { "pointer": "/context/auth/accountPresent", "value": false } } ] }
   ]
 }

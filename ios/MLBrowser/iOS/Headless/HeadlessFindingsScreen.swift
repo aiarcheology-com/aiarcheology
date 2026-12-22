@@ -173,7 +173,8 @@ struct HeadlessBackupConsentScreen: HeadlessScreen {
 			.route(.paywall, when: "the question covered the paywall"),
 			.route(.gate, when: "the question covered the root gate's hold"),
 			.route(.welcome, when: "the question covered a Welcome screen"),
-			.route(.tour, when: "the question covered the tour")
+			.route(.tour, when: "the question covered the tour"),
+			.route(.consent, when: "the analytics scope is still resolving")
 		]
 		return [
 			ActionSpec("accept", summary: "Back these findings up, and wait for the upload it starts.", outcomes: answered),

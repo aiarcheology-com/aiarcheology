@@ -10,11 +10,8 @@ import Foundation
 
 /// The live provider with some flags pinned, for headless launches (`-headlessFlag`).
 ///
-/// A decorator **upstream of** `FeatureFlagsState`, on purpose. Everything downstream — the published
-/// snapshot, the change stream, and `FlagLaunchValueMirror`, which launch-captured flags such as
-/// `isPaymentsEnabled` resolve through on the *next* launch — then sees the pinned values. Pinning
-/// only the first snapshot would let the live value leak into that mirror and silently undo the pin
-/// one relaunch later.
+/// Launch-captured flags read explicit pins before the previous session's mirror. Applying
+/// the same pins to every snapshot also keeps live observers and the mirror in sync.
 final class OverridingFeatureFlagProvider: FeatureFlagProviding {
 
 	private let base: FeatureFlagProviding

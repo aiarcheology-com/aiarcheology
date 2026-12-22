@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import os
 import HeadlessKit
 import HeadlessSimulatorLauncher
 
@@ -51,18 +52,53 @@ public enum HeadlessBuild {
 		return arguments
 	}
 
-	/// The running `xcodebuild` processes that use `derivedData`, from `ps -axo command=` output.
-	/// Two builds into one DerivedData fail or corrupt it, and an install during a build can copy a
-	/// half-written app, so the tool refuses to build or install while one runs.
-	public static func buildsUsing(derivedData: String, psOutput: String) -> [String] {
-		psOutput.split(separator: "\n").map(String.init).filter { line in
-			let tokens = line.split(separator: " ").map(String.init)
-			guard let executable = tokens.first, executable == "xcodebuild" || executable.hasSuffix("/xcodebuild") else { return false }
-			guard let flag = tokens.firstIndex(of: "-derivedDataPath"), tokens.index(after: flag) < tokens.endIndex else { return false }
-			return URL(fileURLWithPath: tokens[tokens.index(after: flag)]).standardizedFileURL.path
-				== URL(fileURLWithPath: derivedData).standardizedFileURL.path
+	/// Darwin KERN_PROCARGS2 includes argc, the executable path, padding and the NUL-delimited
+	/// arguments. Stop at argc so the environment after argv is never decoded or logged.
+	public static func arguments(from data: Data) throws -> [String] {
+		let invalid = HeadlessUsageError("Could not read the arguments of a running xcodebuild")
+		guard data.count > MemoryLayout<Int32>.size else { throw invalid }
+		let count = data.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
+		guard count > 0, let end = data.dropFirst(MemoryLayout<Int32>.size).firstIndex(of: 0) else { throw invalid }
+		var bytes = data[(end + 1)...].drop(while: { $0 == 0 })
+		var arguments: [String] = []
+		for _ in 0..<count {
+			guard let terminator = bytes.firstIndex(of: 0) else { throw invalid }
+			arguments.append(String(decoding: bytes[..<terminator], as: UTF8.self))
+			bytes = bytes[(terminator + 1)...]
+		}
+		return arguments
+	}
+
+	static func buildsUsing(derivedData: String, processes: [[String]]) -> [[String]] {
+		let target = URL(fileURLWithPath: derivedData).standardizedFileURL.resolvingSymlinksInPath()
+		return processes.filter { arguments in
+			guard let executable = arguments.first, URL(fileURLWithPath: executable).lastPathComponent == "xcodebuild" else { return false }
+			return zip(arguments, arguments.dropFirst()).contains { flag, path in
+				flag == "-derivedDataPath" && URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path == target.path
+			}
 		}
 	}
+}
+
+/// Darwin's open-time advisory locks cover the gap before xcodebuild appears in the process list.
+/// Keep the file in place so every invocation locks the same inode, even through symlinked paths.
+final class DerivedDataLock: Sendable {
+	private let descriptor: Int32
+
+	init(directory: URL, exclusive: Bool) throws {
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		let path = directory.appendingPathComponent(".aia-headless.lock").path
+		let flags = O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | (exclusive ? O_EXLOCK : O_SHLOCK)
+		descriptor = open(path, flags, S_IRUSR | S_IWUSR)
+		guard descriptor >= 0 else {
+			if errno == EWOULDBLOCK {
+				throw HeadlessUsageError("another headless build or installation is using \(directory.path)")
+			}
+			throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+		}
+	}
+
+	deinit { close(descriptor) }
 }
 
 /// ML Browser's headless devices and container layout.
@@ -140,6 +176,13 @@ public enum HeadlessLaunchArguments {
 		public let description: String
 	}
 
+	/// ProjectTool does not link the app. A package test compares these names to FeatureFlagKey.
+	static let flagNames: Set<String> = [
+		"isModelCatalogEnabled", "isPaymentsEnabled", "isAnalyticsEnabled", "isSupportReportingEnabled",
+		"isRatingPromptEnabled", "isAppMessagingEnabled", "isCrossDeviceAnalyticsIdentityEnabled",
+		"isFreeAccessPeriodEnabled", "isDetailedApplicationLogEnabled", "isFindingShareLinkEnabled"
+	]
+
 	/// The seconds `freeAccessEndsIn` accepts: the app's `FreeAccessExpirySeed.allowedSeconds`, which
 	/// traps on anything else, restated because the tool does not link the app.
 	public static let freeAccessEndsInSeconds = 30...3600
@@ -159,6 +202,9 @@ public enum HeadlessLaunchArguments {
 				throw Invalid(description: "flags must be an object of key: true|false")
 			}
 			for key in pins.keys.sorted() {
+				guard flagNames.contains(key) else {
+					throw Invalid(description: "unknown feature flag, expected one of: \(flagNames.sorted().joined(separator: ", "))")
+				}
 				guard let value = pins[key]?.boolValue else {
 					throw Invalid(description: "flag '\(key)' must be true or false")
 				}
@@ -287,14 +333,16 @@ public struct MLBrowserHeadless: HeadlessProject {
 	let environment: [String: String]
 	/// Runs a tool in the foreground, its output going straight to the terminal; returns its status.
 	let runTool: @Sendable (_ command: String, _ arguments: [String]) throws -> Int32
-	/// `ps -axo command=`'s output.
-	let processList: @Sendable () throws -> String
+	// The kit calls willInstall before copying the app, with no post-install callback. Retain
+	// the shared lock for the command so simultaneous readers can install the same product.
+	private let installationLock = OSAllocatedUnfairLock<DerivedDataLock?>(initialState: nil)
+	let processList: @Sendable () throws -> [[String]]
 
 	public init(
 		root: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
 		environment: [String: String] = ProcessInfo.processInfo.environment,
 		runTool: @escaping @Sendable (_ command: String, _ arguments: [String]) throws -> Int32,
-		processList: @escaping @Sendable () throws -> String
+		processList: @escaping @Sendable () throws -> [[String]]
 	) {
 		self.root = root
 		self.environment = environment
@@ -368,6 +416,8 @@ public struct MLBrowserHeadless: HeadlessProject {
 	/// (`DependencyContainer`), and `accept` checks the handshake says so.
 	public func build(destination: () async throws -> String) async throws {
 		try HeadlessRepositoryRoot.require(root)
+		let lock = try DerivedDataLock(directory: derivedData, exclusive: true)
+		defer { withExtendedLifetime(lock) {} }
 		try requireNoBuildInProgress()
 		// The fixture the build embeds (`embed_apple_test_models.sh`) must be on disk first, as in
 		// unittest.sh; without it the build fails.
@@ -384,8 +434,12 @@ public struct MLBrowserHeadless: HeadlessProject {
 	}
 
 	public func willInstall() throws {
-		try requireNoBuildInProgress()
-		try requireDevelopmentProduct()
+		try installationLock.withLock { lock in
+			let reader = try lock ?? DerivedDataLock(directory: derivedData, exclusive: false)
+			try requireNoBuildInProgress()
+			try requireDevelopmentProduct()
+			lock = reader
+		}
 	}
 
 	public func prepareLaunch(_ options: JSONValue) throws -> HeadlessLaunchPreparation {
@@ -448,7 +502,7 @@ public struct MLBrowserHeadless: HeadlessProject {
 	/// another `headless.sh build`: two builds into one DerivedData fail or corrupt it, and an install
 	/// during a build can copy a half-written app.
 	func requireNoBuildInProgress() throws {
-		guard HeadlessBuild.buildsUsing(derivedData: derivedData.path, psOutput: try processList()).isEmpty else {
+		guard HeadlessBuild.buildsUsing(derivedData: derivedData.path, processes: try processList()).isEmpty else {
 			throw HeadlessUsageError("another xcodebuild is using \(derivedData.path); wait for it to finish (headless mode shares unittest.sh's DerivedData)")
 		}
 	}

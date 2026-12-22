@@ -482,12 +482,16 @@
           "name" : "close",
           "outcomes" : [
             {
-              "condition" : "no back-up question is pending and access remains",
+              "condition" : "no question is pending and access remains",
               "to" : "drawer"
             },
             {
               "condition" : "a back-up question is pending",
               "to" : "backup-consent"
+            },
+            {
+              "condition" : "the analytics question appeared while the sheet was up",
+              "to" : "consent"
             },
             {
               "condition" : "access ran out while the sheet was up",
@@ -595,13 +599,18 @@
       "transitions" : [
         {
           "action" : "close",
-          "condition" : "no back-up question is pending and access remains",
+          "condition" : "no question is pending and access remains",
           "to" : "drawer"
         },
         {
           "action" : "close",
           "condition" : "a back-up question is pending",
           "to" : "backup-consent"
+        },
+        {
+          "action" : "close",
+          "condition" : "the analytics question appeared while the sheet was up",
+          "to" : "consent"
         },
         {
           "action" : "close",
@@ -656,12 +665,16 @@
           "name" : "save",
           "outcomes" : [
             {
-              "condition" : "no back-up question is pending and access remains",
+              "condition" : "no question is pending and access remains",
               "to" : "home"
             },
             {
               "condition" : "a back-up question is pending",
               "to" : "backup-consent"
+            },
+            {
+              "condition" : "the analytics question appeared while the sheet was up",
+              "to" : "consent"
             },
             {
               "condition" : "access ran out while the sheet was up",
@@ -692,12 +705,16 @@
           "name" : "cancel",
           "outcomes" : [
             {
-              "condition" : "no back-up question is pending and access remains",
+              "condition" : "no question is pending and access remains",
               "to" : "home"
             },
             {
               "condition" : "a back-up question is pending",
               "to" : "backup-consent"
+            },
+            {
+              "condition" : "the analytics question appeared while the sheet was up",
+              "to" : "consent"
             },
             {
               "condition" : "access ran out while the sheet was up",
@@ -715,13 +732,18 @@
       "transitions" : [
         {
           "action" : "save",
-          "condition" : "no back-up question is pending and access remains",
+          "condition" : "no question is pending and access remains",
           "to" : "home"
         },
         {
           "action" : "save",
           "condition" : "a back-up question is pending",
           "to" : "backup-consent"
+        },
+        {
+          "action" : "save",
+          "condition" : "the analytics question appeared while the sheet was up",
+          "to" : "consent"
         },
         {
           "action" : "save",
@@ -735,13 +757,18 @@
         },
         {
           "action" : "cancel",
-          "condition" : "no back-up question is pending and access remains",
+          "condition" : "no question is pending and access remains",
           "to" : "home"
         },
         {
           "action" : "cancel",
           "condition" : "a back-up question is pending",
           "to" : "backup-consent"
+        },
+        {
+          "action" : "cancel",
+          "condition" : "the analytics question appeared while the sheet was up",
+          "to" : "consent"
         },
         {
           "action" : "cancel",
@@ -756,12 +783,16 @@
           "name" : "close",
           "outcomes" : [
             {
-              "condition" : "no back-up question is pending and access remains",
+              "condition" : "no question is pending and access remains",
               "to" : "drawer"
             },
             {
               "condition" : "a back-up question is pending",
               "to" : "backup-consent"
+            },
+            {
+              "condition" : "the analytics question appeared while the sheet was up",
+              "to" : "consent"
             },
             {
               "condition" : "access ran out while the sheet was up",
@@ -820,13 +851,18 @@
       "transitions" : [
         {
           "action" : "close",
-          "condition" : "no back-up question is pending and access remains",
+          "condition" : "no question is pending and access remains",
           "to" : "drawer"
         },
         {
           "action" : "close",
           "condition" : "a back-up question is pending",
           "to" : "backup-consent"
+        },
+        {
+          "action" : "close",
+          "condition" : "the analytics question appeared while the sheet was up",
+          "to" : "consent"
         },
         {
           "action" : "close",
@@ -863,6 +899,10 @@
             {
               "condition" : "the question covered the tour",
               "to" : "tour"
+            },
+            {
+              "condition" : "the analytics scope is still resolving",
+              "to" : "consent"
             }
           ],
           "parameters" : [
@@ -896,6 +936,10 @@
             {
               "condition" : "the question covered the tour",
               "to" : "tour"
+            },
+            {
+              "condition" : "the analytics scope is still resolving",
+              "to" : "consent"
             }
           ],
           "parameters" : [
@@ -938,6 +982,11 @@
           "to" : "tour"
         },
         {
+          "action" : "accept",
+          "condition" : "the analytics scope is still resolving",
+          "to" : "consent"
+        },
+        {
           "action" : "decline",
           "condition" : "the question covered the app, menu closed",
           "to" : "home"
@@ -966,6 +1015,11 @@
           "action" : "decline",
           "condition" : "the question covered the tour",
           "to" : "tour"
+        },
+        {
+          "action" : "decline",
+          "condition" : "the analytics scope is still resolving",
+          "to" : "consent"
         },
         {
           "condition" : "access returned while the question covered the wall, and the analytics question is unanswered",

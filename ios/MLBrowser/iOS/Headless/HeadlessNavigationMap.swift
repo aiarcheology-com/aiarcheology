@@ -159,8 +159,9 @@ enum HeadlessNavigationMap {
 	/// `close` or `cancel` declares them all and narrows to the one that holds when its screen is listed.
 	static func sheetExits(over covered: HeadlessRoute) -> [ActionOutcome] {
 		[
-			.route(covered, when: "no back-up question is pending and access remains"),
+			.route(covered, when: "no question is pending and access remains"),
 			.route(.backupConsent, when: "a back-up question is pending"),
+			.route(.consent, when: "the analytics question appeared while the sheet was up"),
 			.route(.paywall, when: "access ran out while the sheet was up")
 		]
 	}

@@ -37,7 +37,7 @@ deferred (AIA-1006's PR).
       ```sh
       swift package --package-path Tools resolve   # checks out the pinned kit, with its script
       Tools/.build/checkouts/HeadlessKit/scripts/check-footprint.sh build/delivery/MLBrowser.xcarchive \
-        --control ".deriveddata/Build/Products/Debug-iphonesimulator/ML Browser.app" \
+        --control "${DERIVED_DATA_PATH:-.deriveddata}/Build/Products/Debug-iphonesimulator/ML Browser.app" \
         --allow-no-dsym Sentry
       ```
 
