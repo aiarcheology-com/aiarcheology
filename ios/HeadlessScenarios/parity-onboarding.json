@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "name": "parity-onboarding",
+  "installations": {
+    "a": {
+      "launch": {
+        "flags": {
+          "isPaymentsEnabled": false,
+          "isFreeAccessPeriodEnabled": true,
+          "isAnalyticsEnabled": true,
+          "isCrossDeviceAnalyticsIdentityEnabled": false
+        }
+      }
+    }
+  },
+  "steps": [
+    { "name": "a fresh install opens on the free-mode introduction",
+      "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" }, { "equals": { "pointer": "/state/offer", "value": "introduction" } } ] },
+    { "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
+    { "name": "skip the tour", "perform": { "action": "skip" }, "expect": [ { "route": "consent" } ] },
+    { "name": "decline analytics", "perform": { "action": "deny" }, "expect": [ { "route": "home" }, { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] }
+  ],
+  "teardown": []
+}

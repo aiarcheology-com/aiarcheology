@@ -183,15 +183,16 @@ enum LaunchCapturedFlags {
 		return values
 	}
 
-	/// The value to capture for `key`: the previous session's observation, or the live snapshot
+	/// The value to capture for `key`: an explicit pin, then the previous observation, then the live snapshot
 	/// when nothing has been observed yet (a genuine first launch, or a test whose provider is
 	/// synchronous and therefore trustworthy at construction).
 	static func resolve(
 		_ key: FeatureFlagKey,
 		mirror: [String: Bool],
-		snapshot: FeatureFlagSnapshot
+		snapshot: FeatureFlagSnapshot,
+		launchOverride: Bool? = nil
 	) -> Bool {
-		mirror[key.rawValue] ?? snapshot[key]
+		launchOverride ?? mirror[key.rawValue] ?? snapshot[key]
 	}
 }
 

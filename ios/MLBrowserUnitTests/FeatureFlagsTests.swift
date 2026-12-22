@@ -135,6 +135,15 @@ final class FeatureFlagsTests: XCTestCase {
 		XCTAssertTrue(LaunchCapturedFlags.resolve(.isModelCatalogEnabled, mirror: [:], snapshot: snapshot))
 	}
 
+	func test_launchPinWinsOverPreviousSessionInBothDirections() {
+		for pin in [true, false] {
+			let key = FeatureFlagKey.isPaymentsEnabled
+			let mirror = [key.rawValue: !pin]
+			XCTAssertEqual(LaunchCapturedFlags.resolve(key, mirror: mirror, snapshot: .defaults, launchOverride: pin), pin)
+			XCTAssertEqual(LaunchCapturedFlags.resolve(key, mirror: mirror, snapshot: .defaults), !pin)
+		}
+	}
+
 	/// The mirror must carry every flag, so adding one cannot silently opt it out of the fix.
 	func test_mirror_capturesEveryFlag() {
 		let mirrored = LaunchCapturedFlags.mirror(from: FeatureFlagSnapshot.defaults)

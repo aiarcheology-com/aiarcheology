@@ -46,3 +46,26 @@ final public class Finding: NSManagedObject {
         }
     }
 }
+
+// MARK: - The findings list (AIA-0975)
+
+extension Finding {
+
+    /// The findings the list fetches: ready findings, newest first. One definition for the list's
+    /// `@FetchRequest` and headless mode's findings screen, so both see the same findings in
+    /// the same order.
+    static func findingsListFetchRequest() -> NSFetchRequest<Finding> {
+        let request: NSFetchRequest<Finding> = Finding.fetchRequest()
+        // Synced findings can share a day-level timestamp.
+        request.sortDescriptors = [
+            NSSortDescriptor(keyPath: \Finding.creationDate_, ascending: false),
+            NSSortDescriptor(keyPath: \Finding.entityId, ascending: true)
+        ]
+        request.predicate = NSPredicate(
+            format: "%K == %@",
+            #keyPath(Finding.lifeCycleString),
+            CoreDataManageableState.ready.rawValue
+        )
+        return request
+    }
+}
