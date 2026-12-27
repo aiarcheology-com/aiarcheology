@@ -318,10 +318,20 @@ actor CatalogPackageDownloader {
 		self.httpDownload = httpDownload
 	}
 
+	/// The staging root belongs to this download, even when the artifact is several levels below it.
+	struct StagedArtifact: Sendable {
+		let url: URL
+		fileprivate let stagingRoot: URL
+
+		func removeStagingDirectory() {
+			try? FileManager.default.removeItem(at: stagingRoot)
+		}
+	}
+
 	func download(
 		files: [CatalogFile],
 		reportProgress: @escaping @Sendable (CatalogPackageDownloadProgress) -> Void
-	) async throws -> URL {
+	) async throws -> StagedArtifact {
 		try await downloadPackage(files: files, reportProgress: reportProgress)
 	}
 }
@@ -395,7 +405,7 @@ private extension CatalogPackageDownloader {
 	func downloadPackage(
 		files: [CatalogFile],
 		reportProgress: @escaping @Sendable (CatalogPackageDownloadProgress) -> Void
-	) async throws -> URL {
+	) async throws -> StagedArtifact {
 		let artifact = try validate(files: files)
 		let expectedBytes = files.compactMap(\.sizeBytes).reduce(Int64(0), +)
 		let unknownSizeCount = files.filter { $0.sizeBytes == nil }.count
@@ -479,7 +489,7 @@ private extension CatalogPackageDownloader {
 			guard fileManager.fileExists(atPath: artifactURL.path) else {
 				throw CatalogError.noInstallableArtifact
 			}
-			return artifactURL
+			return StagedArtifact(url: artifactURL, stagingRoot: stagingRoot)
 		} catch {
 			try? fileManager.removeItem(at: stagingRoot)
 			throw error

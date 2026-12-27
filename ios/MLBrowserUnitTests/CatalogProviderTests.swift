@@ -361,8 +361,9 @@ final class CatalogProviderTests: XCTestCase {
 		]
 		let downloader = CatalogPackageDownloader(session: makeSession())
 		let progress = ProgressRecorder()
-		let package = try await downloader.download(files: files, reportProgress: progress.append)
-		defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
+		let staged = try await downloader.download(files: files, reportProgress: progress.append)
+		defer { staged.removeStagingDirectory() }
+		let package = staged.url
 		XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Manifest.json")), Data("manifest".utf8))
 		XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Data/model.bin")), Data("weights".utf8))
 		XCTAssertTrue(progress.values.contains { $0.downloadedBytes > 0 })
@@ -445,8 +446,8 @@ final class CatalogProviderTests: XCTestCase {
 			httpDownload: fakeHTTPDownload
 		)
 		let progress = ProgressRecorder()
-		let downloadedPackage = try await downloader.download(files: files, reportProgress: progress.append)
-		defer { try? FileManager.default.removeItem(at: downloadedPackage.deletingLastPathComponent()) }
+		let staged = try await downloader.download(files: files, reportProgress: progress.append)
+		defer { staged.removeStagingDirectory() }
 		XCTAssertEqual(progress.values.first?.downloadedBytes, 0)
 		XCTAssertEqual(progress.values.last?.downloadedBytes, 16)
 		XCTAssertEqual(progress.values.last?.expectedBytes, 16)
@@ -522,7 +523,7 @@ final class CatalogProviderTests: XCTestCase {
 		]
 		let initialStagingDirectories = catalogPackageStagingDirectories()
 		let downloader = CatalogPackageDownloader(session: makeSession())
-		let consumer = Task { () -> Result<URL, Error> in
+		let consumer = Task { () -> Result<CatalogPackageDownloader.StagedArtifact, Error> in
 			do {
 				return .success(try await downloader.download(files: files) { _ in })
 			} catch {
@@ -577,7 +578,9 @@ final class CatalogProviderTests: XCTestCase {
 			fileManager: PrivateTemporaryDirectoryFileManager(temporaryDirectory: stagingRoot)
 		)
 
-		let package = try await downloader.download(files: files) { _ in }
+		let staged = try await downloader.download(files: files) { _ in }
+		defer { staged.removeStagingDirectory() }
+		let package = staged.url
 
 		XCTAssertEqual(package.lastPathComponent, "yolo11l-int8.mlpackage")
 		XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Manifest.json")), Data("manifest".utf8))
@@ -601,10 +604,39 @@ final class CatalogProviderTests: XCTestCase {
 			fileManager: PrivateTemporaryDirectoryFileManager(temporaryDirectory: stagingRoot)
 		)
 
-		let artifact = try await downloader.download(files: files) { _ in }
+		let staged = try await downloader.download(files: files) { _ in }
+		defer { staged.removeStagingDirectory() }
+		let artifact = staged.url
 
 		XCTAssertEqual(artifact.lastPathComponent, "model.onnx")
 		XCTAssertEqual(try Data(contentsOf: artifact), Data("graph".utf8))
+	}
+
+	func testPackageDownloader_cleansOnlyItsOwnNestedSingleFileAfterMoveOrCancellation() async throws {
+		let temporary = try makePrivatePrefixedTemporaryDirectory()
+		CatalogURLProtocol.responseHandler = { _ in (200, Data("graph".utf8)) }
+		let files = [
+			CatalogFile(relativePath: "onnx/model.onnx", resolveURL: testURL("model.onnx"), sizeBytes: 5)
+		]
+		let downloader = CatalogPackageDownloader(
+			session: makeSession(),
+			fileManager: PrivateTemporaryDirectoryFileManager(temporaryDirectory: temporary)
+		)
+		let completed = try await downloader.download(files: files) { _ in }
+		let cancelled = try await downloader.download(files: files) { _ in }
+		let completedRoot = completed.url.deletingLastPathComponent().deletingLastPathComponent()
+		let cancelledRoot = cancelled.url.deletingLastPathComponent().deletingLastPathComponent()
+		let saved = temporary.appendingPathComponent("saved.onnx")
+
+		try FileManager.default.moveItem(at: completed.url, to: saved)
+		completed.removeStagingDirectory()
+		XCTAssertFalse(FileManager.default.fileExists(atPath: completedRoot.path))
+		XCTAssertEqual(try Data(contentsOf: cancelled.url), Data("graph".utf8))
+
+		// A cancellation after staging leaves the file in place.
+		cancelled.removeStagingDirectory()
+		XCTAssertFalse(FileManager.default.fileExists(atPath: cancelledRoot.path))
+		XCTAssertEqual(try Data(contentsOf: saved), Data("graph".utf8))
 	}
 
 	/// Traversal is rejected by the per-component validation in `destinationURL`, before that function
