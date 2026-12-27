@@ -323,6 +323,13 @@ actor CatalogPackageDownloader {
 		let url: URL
 		fileprivate let stagingRoot: URL
 
+		/// After progress has drained, cancellation skips the handoff but still releases the staging root.
+		func consumeIfNotCancelled(_ consume: (URL) throws -> Void) rethrows {
+			defer { removeStagingDirectory() }
+			guard Task.isCancelled == false else { return }
+			try consume(url)
+		}
+
 		func removeStagingDirectory() {
 			try? FileManager.default.removeItem(at: stagingRoot)
 		}

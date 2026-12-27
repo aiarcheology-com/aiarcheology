@@ -845,10 +845,10 @@ final public class Downloader: NSObject, ObservableObject {
 						self?.updatePackageDownloadProgress(progress, itemId: entityId)
 					}
 				}
-				defer { staged.removeStagingDirectory() }
 				await progressRelay.flush()
-				guard Task.isCancelled == false else { return }
-				self.handlePackageDownloadCompletion(itemId: entityId, result: .success(staged.url))
+				staged.consumeIfNotCancelled { url in
+					self.handlePackageDownloadCompletion(itemId: entityId, result: .success(url))
+				}
 			} catch {
 				await progressRelay.flush()
 				guard Task.isCancelled == false else { return }

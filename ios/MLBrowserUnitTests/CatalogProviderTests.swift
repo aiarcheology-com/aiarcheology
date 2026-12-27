@@ -623,18 +623,26 @@ final class CatalogProviderTests: XCTestCase {
 			fileManager: PrivateTemporaryDirectoryFileManager(temporaryDirectory: temporary)
 		)
 		let completed = try await downloader.download(files: files) { _ in }
-		let cancelled = try await downloader.download(files: files) { _ in }
+		let pending = try await downloader.download(files: files) { _ in }
 		let completedRoot = completed.url.deletingLastPathComponent().deletingLastPathComponent()
-		let cancelledRoot = cancelled.url.deletingLastPathComponent().deletingLastPathComponent()
+		let cancelledRoot = pending.url.deletingLastPathComponent().deletingLastPathComponent()
 		let saved = temporary.appendingPathComponent("saved.onnx")
 
-		try FileManager.default.moveItem(at: completed.url, to: saved)
-		completed.removeStagingDirectory()
+		try completed.consumeIfNotCancelled { url in
+			try FileManager.default.moveItem(at: url, to: saved)
+		}
 		XCTAssertFalse(FileManager.default.fileExists(atPath: completedRoot.path))
-		XCTAssertEqual(try Data(contentsOf: cancelled.url), Data("graph".utf8))
+		XCTAssertEqual(try Data(contentsOf: pending.url), Data("graph".utf8))
 
-		// A cancellation after staging leaves the file in place.
-		cancelled.removeStagingDirectory()
+		// Both tasks use the main actor, so cancellation precedes the handoff without a timing race.
+		let handoff = Task { @MainActor in
+			XCTAssertTrue(Task.isCancelled)
+			pending.consumeIfNotCancelled { _ in
+				XCTFail("A cancelled download must not be installed")
+			}
+		}
+		handoff.cancel()
+		await handoff.value
 		XCTAssertFalse(FileManager.default.fileExists(atPath: cancelledRoot.path))
 		XCTAssertEqual(try Data(contentsOf: saved), Data("graph".utf8))
 	}
