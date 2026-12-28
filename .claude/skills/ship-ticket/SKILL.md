@@ -52,8 +52,7 @@ Do **not** activate for a one-line fix the user is watching you make — that's 
   If no iOS simulator runtime is installed, **stop and tell the user**
   (`xcodebuild -downloadPlatform iOS`) — don't improvise a destination.
 - **UI tests:** require `-testPlan MLBrowserUITests` (the scheme default excludes them).
-  `SIMCTL_CHILD_UI_TESTING=1` activates the DEBUG mock auth/subscription providers (bypasses
-  auth/paywall) — it also wipes the Caches Core Data store, so it is a *different* path than
+  `SIMCTL_CHILD_UI_TESTING=1` activates the DEBUG mock auth provider — it also wipes the Caches Core Data store, so it is a *different* path than
   production; only use it when a flow is otherwise unreachable, and label it in evidence.
 - **Commits:** subject prefixed `[AIA-XXXX]` (or `[AIA-XXXX, AIA-YYYY]`), imperative summary,
   short why-body — root AGENTS.md § Issues and Git; no co-author footnote. If 1Password is locked (signing/SSH fail), fall back to
@@ -220,7 +219,7 @@ are *not* executors and follow their own phase contracts:
    umbrella's task-list** as each child lands. The state comment tracks per-child done/pending.
 2. Extract acceptance criteria. If absent, infer and **confirm in one line**.
 3. **State the risk-category classification explicitly** — high-risk = security/privacy,
-   persistence/Core Data, payments/auth, ATS/networking, entitlements, or broad-UI. Surface it for
+   persistence/Core Data, authentication, ATS/networking, entitlements, or broad-UI. Surface it for
    the human to acknowledge; never self-assert it (it gates G1).
 4. Ask **≤3** clarifying questions — only for decisions the user owns. If specific, infer and state
    assumptions in one line.

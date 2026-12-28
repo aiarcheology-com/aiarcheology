@@ -10,7 +10,7 @@ import Foundation
 import OSLog
 
 /// A single remotely-delivered message that the app can surface on one or more UI surfaces
-/// (login, paywall, in-app, about).
+/// (in-app, About, Settings and the legacy login value).
 ///
 /// **Payload schema** (JSON array of message objects; unknown keys ignored):
 /// ```json
@@ -19,7 +19,7 @@ import OSLog
 ///   "title": "Hello",                    // required, ≤200 chars
 ///   "body": "Body text",                 // required, ≤4000 chars
 ///                                        // every char cap is also a byte cap of 4× that count
-///   "surfaces": ["login", "inApp"],      // required; login/paywall/inApp/aboutApp/settings — unknown values dropped, empty ⇒ message dropped
+///   "surfaces": ["login", "inApp"],      // required; login/inApp/aboutApp/settings — unknown values dropped, empty ⇒ message dropped
 ///   "localized": {                        // optional per-language title/body overrides —
 ///     "cs": { "title": "Ahoj", "body": "…" }   // same caps as the fields they replace
 ///   },
@@ -257,7 +257,6 @@ struct AppMessage: Equatable, Sendable {
 /// silently dropped from a message's surface set during decode.
 enum MessageSurface: String, CaseIterable, Sendable {
 	case login
-	case paywall
 	case inApp
 	case aboutApp
 	case settings

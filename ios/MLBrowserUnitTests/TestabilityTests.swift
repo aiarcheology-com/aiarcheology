@@ -144,5 +144,5 @@ final class TestabilityTests: XCTestCase {
         UITestLaunchConfiguration.applyDetectionAndAnalyticsDeltas(config, to: settings)
         XCTAssertTrue(settings.analyticsEnabled)
     }
-    
+
 }

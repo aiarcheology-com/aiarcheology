@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "name": "onboarding-relaunch",
+  "installations": {
+    "a": {
+      "launch": {
+        "flags": {
+          "isAnalyticsEnabled": true,
+          "isCrossDeviceAnalyticsIdentityEnabled": false
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "name": "a fresh install introduces the tour",
+      "wait": {
+        "condition": "ready",
+        "timeout": 120
+      },
+      "expect": [
+        {
+          "route": "welcome"
+        },
+        {
+          "equals": {
+            "pointer": "/context/onboarding/showingIntroduction",
+            "value": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "continue into the tour",
+      "perform": {
+        "action": "continue"
+      },
+      "expect": [
+        {
+          "route": "tour"
+        }
+      ]
+    },
+    {
+      "name": "skip the tour",
+      "perform": {
+        "action": "skip"
+      },
+      "expect": [
+        {
+          "route": "consent"
+        }
+      ]
+    },
+    {
+      "name": "decline analytics",
+      "perform": {
+        "action": "deny"
+      },
+      "expect": [
+        {
+          "route": "home"
+        }
+      ]
+    },
+    {
+      "name": "quit and reopen the app",
+      "relaunch": true
+    },
+    {
+      "name": "relaunch opens the browser without repeating onboarding",
+      "wait": {
+        "condition": "ready",
+        "timeout": 120
+      },
+      "expect": [
+        {
+          "route": "home"
+        },
+        {
+          "equals": {
+            "pointer": "/context/onboarding/showingIntroduction",
+            "value": false
+          }
+        }
+      ]
+    }
+  ]
+}

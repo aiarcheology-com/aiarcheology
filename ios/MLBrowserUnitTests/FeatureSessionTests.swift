@@ -45,18 +45,12 @@ final class FeatureSessionTests: XCTestCase {
 		XCTAssertTrue(session.visitTrail === trail, "visitTrail is a stable lazy singleton")
 	}
 
-	/// The account feature builds without AppState: authState + subscriptionState wrap the injected
-	/// (mock) providers with no wider graph.
-	func testAccountSession_buildsAuthAndSubscriptionInIsolation() {
+	func testAccountSession_buildsAuthInIsolation() {
 		let session = AccountSession(
-			authProvider: MockAuthProvider.fromLaunchArguments(),
-			subscriptionProvider: MockSubscriptionProvider.fromLaunchArguments(),
-			isPaymentsEnabled: true
+			authProvider: MockAuthProvider.fromLaunchArguments()
 		)
 
 		let authState = session.authState
 		XCTAssertTrue(session.authState === authState, "authState is a stable lazy singleton")
-		let subscriptionState = session.subscriptionState
-		XCTAssertTrue(session.subscriptionState === subscriptionState, "subscriptionState is a stable lazy singleton")
 	}
 }

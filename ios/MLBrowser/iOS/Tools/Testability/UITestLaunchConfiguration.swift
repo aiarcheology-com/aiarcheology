@@ -24,7 +24,7 @@ struct UITestLaunchConfiguration: Codable {
 
 	/// Schema version. Bump when the fields change; a mismatch traps loudly so a stale
 	/// test config can never silently pass.
-	static let currentVersion = 15
+	static let currentVersion = 17
 
 	/// The baseline home URL for the "home page is set" scenario. A real, parseable URL
 	/// (RFC-2606 reserved domain) so it exercises the genuine home-load decision; tests
@@ -53,7 +53,7 @@ struct UITestLaunchConfiguration: Codable {
 	/// Force-start the interactive onboarding tour on launch, bypassing the
 	/// `hasSeenOnboardingTour` gate (AIA-0333). Baseline leaves the tour off. Consumed by the
 	/// composition root (`AppState.initialize()`) via ``shouldStartOnboardingTour``, which arms the
-	/// tour; `SubscriptionGateView` starts it once nothing is owed the screen ahead of it (AIA-0567).
+	/// tour; `OnboardingView` starts it once nothing is owed the screen ahead of it (AIA-0567).
 	var startOnboardingTour: Bool?
 	/// Which page the browser should decide to load. `nil` keeps the baseline (home).
 	var pageScenario: PageScenario?
@@ -89,30 +89,13 @@ struct UITestLaunchConfiguration: Codable {
 	/// under tests — so this is the only way to vary a flag in a UI test. An unknown key
 	/// traps, consistent with this type's "never proceed on a misread configuration" rule.
 	var featureFlagOverrides: [String: Bool]?
-	/// Deterministic first-run analytics state. The baseline skips the choice for existing UI
-	/// suites; dedicated tests opt into `.prompt` and prove it precedes auth/subscription gates.
+	/// Opt into an unanswered analytics choice for consent tests.
 	var analyticsScenario: AnalyticsScenario?
 	/// Raw JSON for the `appMessages` remote setting (AIA-0115), injected into
 	/// `StaticFeatureFlagProvider` so UI tests can serve deterministic messages. Deliberately
 	/// separate from `featureFlagOverrides`, which stays strictly `FeatureFlagKey` → Bool.
 	/// `nil` keeps the baseline (no messages).
 	var appMessagesJSON: String?
-	/// Pre-date the app-managed free-access window (AIA-0556) as though it had been granted this
-	/// many days ago. `nil`/absent keeps the baseline: no anchor, so a launch that may grant one
-	/// behaves like a genuine first install.
-	///
-	/// It exists because **every UI-test launch is a fresh install**: `Settings.init()` wipes the
-	/// ephemeral suite and `DependencyContainer` swaps the Keychain mirror for an in-memory store, so
-	/// relaunching cannot carry a window forward and the expired-wall state is otherwise unreachable
-	/// from a test. Seeding the *fast* half alone is enough —
-	/// `FreeAccessAnchorService.reconciledWindow()` folds an absent durable record into it and
-	/// repairs the mirror on the way past.
-	var freeAccessAnchorAgeDays: Int?
-
-	/// Seed the anchor with its day-0 screen **not yet shown** (AIA-0955). `nil`/`false` keeps the
-	/// default `day0Shown: true`. The one state that owes the priced Welcome screen from a previous
-	/// launch — a force-quit before it rendered — which a payments-off session must not raise.
-	var freeAccessDay0Unshown: Bool?
 
 	/// A shared-finding link to deliver at launch, as if `onOpenURL` had handed it over (AIA-0835).
 	///
@@ -129,6 +112,22 @@ struct UITestLaunchConfiguration: Codable {
 	/// an empty database and proves nothing. Delivering twice inside one session is also the honest
 	/// shape of the real case: a user re-scanning a printed card while the app is open.
 	var sharedLinkDeliveries: Int?
+
+	#if DEBUG
+	/// Use the real Clerk provider instead of `MockAuthProvider` for this launch (AIA-0984).
+	/// `nil`/`false` keeps the baseline: every UI test runs on the mock.
+	///
+	/// It exists for the headless-parity sign-in flow, which must sign in and out through Clerk's
+	/// own `AuthView` and `UserProfileView` on the **development** instance with a
+	/// `+clerk_test` address — the flow headless mode drives against the same instance. Read
+	/// only by ``requestsRealAuth``; `DependencyContainer.authProviderSelection` traps when the
+	/// build has no `pk_` key or does not point at development, so it never falls back to the mock.
+	/// `#if DEBUG`, like the mock it replaces, so Release neither decodes nor honours it.
+	///
+	/// Removal: delete this field, ``requestsRealAuth``, its input to the selection, and the
+	/// parity sign-in flow that sets it.
+	var usesRealAuth: Bool?
+	#endif
 
 	/// Decoded from the launch environment, or `nil` if absent. Traps on malformed input
 	/// or version mismatch — a UI test must never proceed on a misread configuration.
@@ -182,11 +181,6 @@ struct UITestLaunchConfiguration: Codable {
 		// The launch-value mirror must never leak across launches in the harness: the composition
 		// root prefers it over the static provider's overrides (AIA-0437, generalised in AIA-0513).
 		settings.remoteFlagLaunchValues = [:]
-		// Not a `Settings` property, so `Settings.init()`'s suite wipe is the only thing clearing it
-		// today. Cleared explicitly anyway: this is the file that promises a full baseline on every
-		// launch, and a seeded window bleeding into the next scenario would silently turn a
-		// first-install test into a day-N one (AIA-0556).
-		settings.persistenceStore.removeObject(forKey: FreeAccessAnchorService.defaultsKey)
 	}
 
 	/// Which page the app opens on. Every branch that cannot be satisfied traps rather than falling
@@ -221,8 +215,7 @@ struct UITestLaunchConfiguration: Codable {
 		}
 	}
 
-	/// The remaining deltas: detection toggles, snapshot cadence, the analytics scenario, and the
-	/// seeded free-access window.
+	/// Apply detection and analytics overrides after the common test defaults.
 	@MainActor
 	static func applyDetectionAndAnalyticsDeltas(_ config: UITestLaunchConfiguration, to settings: Settings) {
 		if let fullscreen = config.fullscreenDetection {
@@ -250,42 +243,6 @@ struct UITestLaunchConfiguration: Codable {
 			settings.analyticsEnabled = true
 		}
 
-		if let ageDays = config.freeAccessAnchorAgeDays {
-			seedFreeAccessAnchor(ageDays: ageDays, day0Shown: config.freeAccessDay0Unshown != true, in: settings)
-		}
-	}
-
-	/// Writes a free-access anchor granted `ageDays` ago into the fast store (AIA-0556).
-	///
-	/// `day0Shown` is seeded `true`, which is not a detail: a window that had never been explained
-	/// owes its day-0 paywall no matter how old it is, so a mid-window scenario would meet that
-	/// screen instead of whatever it named. A real user that far in has already met it, and this
-	/// seeds the state they are actually in.
-	@MainActor
-	private static func seedFreeAccessAnchor(ageDays: Int, day0Shown: Bool, in settings: Settings) {
-		let calendar = Calendar.current
-		// Trap rather than fall back to "no anchor": a scenario that silently degraded into a fresh
-		// install would assert the wrong thing and pass.
-		// A negative age is a misconfigured scenario, not a supported one: it would seed a window
-		// granted in the *future*, which reconciliation now repairs — so the test would quietly
-		// assert against a freshly re-anchored day-0 window instead of the state it named.
-		guard ageDays >= 0 else {
-			fatalError("\(environmentKey) freeAccessAnchorAgeDays must be non-negative, got \(ageDays)")
-		}
-		guard let grantedAt = calendar.date(byAdding: .day, value: -ageDays, to: Date()) else {
-			fatalError("\(environmentKey) freeAccessAnchorAgeDays=\(ageDays) is not a representable date")
-		}
-		let frozen = FreeAccessWindow.record(grantedAt: grantedAt, thresholds: .standard, calendar: calendar)
-		let record = FreeAccessWindow.Record(
-			grantedAt: frozen.grantedAt,
-			expiresAt: frozen.expiresAt,
-			maxObservedDate: frozen.maxObservedDate,
-			day0Shown: day0Shown
-		)
-		guard let data = try? JSONEncoder().encode(record) else {
-			fatalError("\(environmentKey) could not encode the seeded free-access anchor")
-		}
-		settings.persistenceStore.set(data, forKey: FreeAccessAnchorService.defaultsKey)
 	}
 
 	/// Whether this launch should force-start the onboarding tour (AIA-0333). The single
@@ -294,6 +251,15 @@ struct UITestLaunchConfiguration: Codable {
 		guard AppEnvironment.isRunningUITests else { return false }
 		return fromEnvironment?.startOnboardingTour == true
 	}
+
+	#if DEBUG
+	/// Whether this launch asks for the real Clerk provider (AIA-0984). The single consumer of
+	/// `usesRealAuth`. Always false outside UI tests.
+	static var requestsRealAuth: Bool {
+		guard AppEnvironment.isRunningUITests else { return false }
+		return fromEnvironment?.usesRealAuth == true
+	}
+	#endif
 
 	/// Whether this launch should auto-open the first seeded model's settings in type-review mode
 	/// (AIA-0402). The single consumer of `reviewFirstModelType`. Always false outside UI tests.

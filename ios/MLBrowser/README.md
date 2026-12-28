@@ -244,54 +244,7 @@ Preserve the existing `ITSAppUsesNonExemptEncryption` metadata in `MLBrowser-Inf
 it can leave a TestFlight build waiting for export-compliance information. Upload tester notes
 only after App Store Connect finishes processing the selected build.
 
-## 💳 Testing purchases (AIA-0376)
+## Onboarding and accounts
 
-The `MLBrowser` scheme runs against the local `ios/MLBrowser/Configuration.storekit`, so
-purchases are simulated and never charge anything.
-
-⚠️ **Purchases do not verify on "My Mac (Designed for iPad)".** Xcode's StoreKit Testing
-certificate is not trusted by macOS by default, so the purchase sheet completes, StoreKit
-returns a transaction that fails verification, `verified()` correctly rejects it, and the app
-reports a failed purchase. This is the environment, not a bug.
-
-Use the **iOS Simulator** or **TestFlight** instead, where verification works. If you must
-test on My Mac, trust the StoreKit Testing certificate first:
-
-```
-Xcode ▸ Settings ▸ (with the app running) Debug ▸ StoreKit ▸ Enable StoreKit Testing certificate
-```
-
-then verify it appears as trusted in Keychain Access.
-
-**What each store environment gives you:**
-
-| Where | Store | Charges? |
-|-|-|-|
-| Simulator / device (Debug) | local `Configuration.storekit` | no |
-| My Mac (Designed for iPad) | local `.storekit` — ⚠️ **verification fails** unless the cert is trusted | no |
-| TestFlight | Apple **Sandbox** | no |
-| App Store | production | **yes** |
-
-To exercise the failure and Ask-to-Buy branches without StoreKit at all, set
-`MockSubscriptionProvider.purchaseOutcome` / `.restoreOutcome` — see `SubscriptionNoticeTests`.
-
-### Refunds (AIA-0448 → affordance removed by AIA-0455)
-
-**The app has no in-app refund entry point, and adding one back is a decision, not a fix.** Apple
-mandates none: Guideline 3.1.2's in-app disclosure list is a closed set that does not contain one,
-and `beginRefundRequest` is documented in purely optional capability language. Refunds are
-administered by Apple through reportaproblem.apple.com, the "Report a Problem" link in the receipt
-email, and Apple Support — all reachable without the app.
-
-It was removed because it could not be made to work on iOS-on-Mac: every push signal about the
-refund sheet died in the remote→host bridge (`onDismiss` never fired, no scene notification
-arrived) and the orphaned presentation blocked all input. A Mac-only polling watchdog papered over
-it and never closed it. Keeping the control on iPhone and iPad alone would have broken
-cross-platform parity, so it went everywhere.
-
-**A granted refund still reaches the app**, and that path is fully covered: it arrives as a
-revocation on the transaction via `Transaction.updates`, `EntitlementResolver` refuses a revoked
-candidate, the entitlement drops and the paywall rises. To exercise it, issue the refund from
-**Debug ▸ StoreKit ▸ Manage Transactions…**, or in Sandbox from the App Store account tools. The
-app correctly follows *approval*, never submission — in production Apple decides within ~48h and
-emails the customer.
+ML Browser is free. See [authentication and onboarding](../../specification/AUTH.md) and
+[testing](../../specification/TESTING.md) for the simulator and account setup.

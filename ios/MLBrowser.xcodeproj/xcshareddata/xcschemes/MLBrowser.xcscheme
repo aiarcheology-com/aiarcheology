@@ -39,6 +39,9 @@
          <TestPlanReference
             reference = "container:MLBrowserTestPlan/MLBrowserUnitTestsHarmonize.xctestplan">
          </TestPlanReference>
+         <TestPlanReference
+            reference = "container:MLBrowserTestPlan/HeadlessParity.xctestplan">
+         </TestPlanReference>
       </TestPlans>
       <Testables>
          <TestableReference
@@ -96,6 +99,12 @@
             ReferencedContainer = "container:MLBrowser.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <CommandLineArguments>
+         <CommandLineArgument
+            argument = "-interface headless"
+            isEnabled = "NO">
+         </CommandLineArgument>
+      </CommandLineArguments>
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "SENTRY_THROTTLE_SMOKE_TEST"
@@ -123,9 +132,6 @@
             isEnabled = "NO">
          </EnvironmentVariable>
       </EnvironmentVariables>
-      <StoreKitConfigurationFileReference
-         identifier = "../MLBrowser/Configuration.storekit">
-      </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"

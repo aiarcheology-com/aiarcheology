@@ -76,7 +76,7 @@ if [[ "${CI_XCODEBUILD_ACTION:-}" == "archive" ]]; then
     # An archive ships to both TestFlight and the App Store from the same binary, and a Debug
     # build can be pointed at either instance, so the binary carries BOTH public keys. Which one
     # is used is fixed at build time by AIA_BACKEND_ENVIRONMENT — not inferred from the receipt
-    # (AIA-0791). See AUTH-SUBSCRIPTION.md, "Which backend a build talks to".
+    # (AIA-0791). See AUTH.md, "Which backend a build talks to".
     if [[ -z "${CLERK_PUBLISHABLE_KEY:-}" || -z "${CLERK_PUBLISHABLE_KEY_LIVE:-}" ]]; then
         echo "❌ Archive builds require BOTH CLERK_PUBLISHABLE_KEY (pk_test_…) and CLERK_PUBLISHABLE_KEY_LIVE (pk_live_…)."
         echo "   Set both in the Xcode Cloud archive workflow's environment."

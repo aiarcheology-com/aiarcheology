@@ -28,7 +28,7 @@ flowchart TB
 
     subgraph App["Existing app (integration points)"]
         AS["AppState @MainActor<br/>owns tour"]
-        SGV["SubscriptionGateView<br/>day-0 Welcome / paywall"]
+        SGV["OnboardingView<br/>Welcome"]
         CV["ContentView"]
         DM["DrawerManager<br/>@Observable"]
         GT["GlobalToolbar<br/>CPU / PLAY / Find buttons"]
@@ -59,7 +59,7 @@ flowchart TB
     TGT -->|weak native view markers| PK
 
     AS -->|initialize → migrateAndArmIfNeeded (arms)| TS
-    SGV -->|startTourIfClear → startIfArmed (starts)| TS
+    SGV -->|beginOnboarding or continueIntroduction → startIfArmed| TS
     CV -->|onChange drawer.isOpen / onReceive detection,findMode → evaluate/pickModeDidStart| TS
     DC -->|cutout tap → performCutoutAction (enable)| TS
     SFS -->|onAppear captureDidStart / save → findingDidSave| TS
@@ -112,19 +112,11 @@ it — the lesson's `tap map → sheet opens` transition is what it feeds.
 
 ## 3. Gate + arm/start decision (first launch)
 
-Deciding that onboarding is owed and actually beginning it are two steps. `AppState.initialize()`
-runs the migration and **arms** the tour; `SubscriptionGateView.startTourIfClear()` **starts** what
-was armed, once nothing is owed the screen in front of it. The tour now runs *after* the day-0
-Welcome screen (`AUTH-SUBSCRIPTION.md`), so a caller that both decided and began would start it
-underneath one.
-
-Arming stays in `initialize()`, before `isReady`, for two reasons. The gate's
-`onChange(initial: true)` handlers are what start the tour and nothing re-fires them later, so arming
-from a view would arm something nobody would ever act on. And `AnalyticsChoiceGate` holds the consent
-question while `isPendingOrRunning` — armed **or** running, not just running — because on the launch
-after a force-quit over the Welcome screen the tour is merely armed when that gate first computes,
-and an `isActive` test would flash the consent screen full-width before the gate above had started
-anything.
+`AppState.initialize()` arms the tour before readiness. `OnboardingView` and headless mode
+call `TourState.beginOnboarding()` when ready. Welcome appears once and Continue starts
+the tour. `AnalyticsChoiceGate` waits during both the armed and active states. If interrupted,
+the next launch resumes with the tour, skipping any introduction already presented.
+See [authentication and onboarding](../../../../../specification/AUTH.md).
 
 ```mermaid
 flowchart TD
@@ -133,10 +125,11 @@ flowchart TD
     B -->|no| C{legacy keepSlideShowActive<br/>present AND == false?}
     C -->|yes opted out| D["markSeen() — don't re-onboard"]
     C -->|no| E["arm() — onboarding is owed, nothing runs yet"]
-    E --> R["after freeAccess.start(): adoptEarlierWelcomeReceipt —<br/>a priced Welcome already shown (day0Shown)<br/>counts as the introduction (AIA-1036)"]
-    R --> F{"SubscriptionGateView.startTourIfClear():<br/>content on screen, no Welcome presented,<br/>none due or none presentable?"}
-    F -->|no| G["wait — the Welcome screen has the display"]
-    F -->|yes| H["startIfArmed() → start(), arm cleared, isFirstRun set"]
+    E --> R["Adopt an earlier Welcome receipt if needed"]
+    R --> F{"Introduction owed?"}
+    F -->|yes| G["Show Welcome and record its receipt"]
+    G -->|Continue| H["startIfArmed()"]
+    F -->|no| H
     I["UI tests: startOnboardingTour flag<br/>(ephemeral suite, opt-in only)"] -.-> E
 ```
 

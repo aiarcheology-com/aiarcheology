@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "name": "relaunch-keeps-state",
+  "installations": {
+    "a": {
+      "launch": {
+        "flags": { "isAnalyticsEnabled": true, "isCrossDeviceAnalyticsIdentityEnabled": false }
+      }
+    }
+  },
+  "steps": [
+    { "name": "launch", "wait": { "condition": "ready", "timeout": 120 }, "expect": [ { "route": "welcome" } ] },
+    { "name": "continue past the Welcome screen", "perform": { "action": "continue" }, "expect": [ { "route": "tour" } ] },
+    { "name": "skip the tour", "perform": { "action": "skip" }, "expect": [ { "route": "consent" } ] },
+    { "name": "decline analytics", "perform": { "action": "deny" }, "expect": [ { "route": "home" }, { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] },
+    { "name": "open the menu", "goto": "drawer",
+      "capture": { "model": "/state/models/0/id", "onboarding": "/context/onboarding" } },
+    { "name": "switch the first model on", "perform": { "action": "enable", "arguments": { "id": "${model}" } },
+      "expect": [ { "equals": { "pointer": "/result/loaded", "value": true } } ] },
+    { "name": "quit and reopen the app", "relaunch": true },
+    { "name": "onboarding is not repeated", "wait": { "condition": "ready", "timeout": 120 },
+      "expect": [ { "route": "home" } ] },
+    { "name": "the onboarding and analytics states survive relaunch",
+      "expect": [ { "equals": { "pointer": "/context/onboarding", "value": "${onboarding}" } },
+                  { "equals": { "pointer": "/context/analytics/enabled", "value": false } } ] },
+    { "name": "the model comes back loaded", "wait": { "condition": "model-loaded", "arguments": { "id": "${model}" }, "timeout": 120 } },
+    { "name": "and switched on in the menu", "goto": "drawer",
+      "expect": [
+        { "equals": { "pointer": "/state/models/0/id", "value": "${model}" } },
+        { "equals": { "pointer": "/state/models/0/enabled", "value": true } }
+      ] }
+  ]
+}

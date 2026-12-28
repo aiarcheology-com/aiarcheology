@@ -100,16 +100,12 @@ struct SupportRequestView: View {
 
 	private let recipient = SupportRequest.supportEmailAddress
 
-	/// The picker's choices — without the purchase category while payments are off (AIA-0955).
 	private let categories: [SupportCategory]
 
-	/// `isPaymentsSurfaceEnabled` is required rather than defaulted: every presenter has the
-	/// launch-captured value, and a default would quietly offer the purchase category in a
-	/// payments-off session from whichever presenter forgot to pass it.
-	init(initialCategory: SupportCategory? = nil, contextURL: String? = nil, isPaymentsSurfaceEnabled: Bool) {
+	init(initialCategory: SupportCategory? = nil, contextURL: String? = nil) {
 		self.initialCategory = initialCategory
 		self.contextURL = contextURL
-		self.categories = SupportCategory.offered(isPaymentsSurfaceEnabled: isPaymentsSurfaceEnabled)
+		self.categories = SupportCategory.allCases
 		_category = State(initialValue: initialCategory ?? .bug)
 	}
 

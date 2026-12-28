@@ -251,7 +251,7 @@ private struct SharedFindingCard: View {
 				.shadow(radius: 24, y: 8)
 				.padding(24)
 		}
-		// Without this VoiceOver walks straight through the dim into the paywall behind it, which
+		// Without this VoiceOver walks straight through the dim into the browser behind it, which
 		// would be an accessibility regression shipped inside a feature about being readable.
 		.accessibilityAddTraits(.isModal)
 	}
@@ -465,7 +465,7 @@ struct SharedFindingView: View {
 
 	/// The **only** place the pending link is cleared, and only ever from a control the user pressed.
 	/// A failed or deferred presentation must never call this: the buffer holds a link for the whole
-	/// session precisely so a link that arrived behind a paywall or a sheet is not silently lost.
+	/// session precisely so a link that arrived behind Welcome or a sheet is not silently lost.
 	private func dismiss() {
 		appState.sharedFinding.dismiss()
 	}

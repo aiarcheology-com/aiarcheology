@@ -70,9 +70,8 @@ catalog, which is ~41 000 lines of Xcode-owned JSON:
   ./scripts/localization.sh merge  /tmp/translations
   ./scripts/localization.sh
 
-Legal and billing copy (paywall.*, subscription.*, settings.subscription.*, auth.account.delete.*)
-is held back from a routine pass: add --include-restricted to export, and use Apple's own store
-terminology for it. See AIA-0575.
+Account deletion copy (auth.account.delete.*) is excluded from a routine pass. Use
+--include-restricted for a deliberate review of irreversible-action copy.
 EOF
             exit 1
         fi

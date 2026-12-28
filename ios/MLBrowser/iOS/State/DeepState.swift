@@ -33,6 +33,11 @@ final class DeepState: ObservableObject {
 	/// loaded CoreML/Vision driver (AIA-0402, codex review).
 	private var driverLoadGenerations: [UUID: Int] = [:]
 
+#if DEBUG
+	/// Automation waits for one driver. Cleanup errors and superseded loads cannot settle that wait.
+	let driverLoadFailures = PassthroughSubject<(id: UUID, error: Error), Never>()
+#endif
+
 	init(dataController: DataController) {
 		self.dataController = dataController
 		self.assetStore = ModelAssetStore(dataController: dataController)
@@ -128,6 +133,11 @@ final class DeepState: ObservableObject {
 			} catch {
 				LoggingPolicy.error("Failed to load driver", error: error, logger: .drivers)
 				DefaultCrashReporter.shared.recordError(error, context: ["operation": "loadDriver", "configId": entityId.uuidString])
+#if DEBUG
+				if driverLoadGenerations[entityId] == loadGeneration {
+					driverLoadFailures.send((id: entityId, error: error))
+				}
+#endif
 				self.deepStateError = error
 			}
 		}
@@ -173,6 +183,46 @@ final class DeepState: ObservableObject {
 
 	func selectConfiguration(_ entityId: UUID) -> DeepConfiguration? {
 		repository.select(entityId)
+	}
+
+	/// What `setEnabled(_:for:)` changed.
+	enum EnableChange: Equatable {
+		case unchanged
+		case turnedOn
+		case turnedOff
+	}
+
+	enum EnableError: Error, Equatable {
+		/// The model's type is undetermined, so it cannot run; the drawer disables its switch too.
+		case invalidModelType
+	}
+
+	/// Switches a model on or off and saves it: the one implementation behind the drawer's switch
+	/// and the headless `enable`/`disable` actions (AIA-0970). The driver then loads or unloads from
+	/// the saved change, through the configuration observer, as for any other edit.
+	///
+	/// A failed save restores the row from the store, so a switch cannot sit on a value the context
+	/// rejected, and rethrows.
+	@discardableResult
+	func setEnabled(_ enabled: Bool, for configuration: DeepConfiguration) throws -> EnableChange {
+		if enabled, configuration.modelType == .invalid {
+			throw EnableError.invalidModelType
+		}
+		guard let context = configuration.managedObjectContext else { return .unchanged }
+		let wasEnabled = configuration.enabled
+		configuration.enabled = enabled
+		do {
+			try DeepConfiguration.save(in: context)
+		} catch {
+			LoggingPolicy.error("Failed to save configuration toggle", error: error, logger: .configuration)
+			context.refresh(configuration, mergeChanges: false)
+			throw error
+		}
+		switch (wasEnabled, enabled) {
+		case (false, true): return .turnedOn
+		case (true, false): return .turnedOff
+		default: return .unchanged
+		}
 	}
 
 	func saveConfigurations() {

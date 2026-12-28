@@ -7,14 +7,7 @@
 
 import Foundation
 
-/// The export half of every "your findings are about to become unreachable" offer: the paywall dead
-/// end (AIA-0556) and Settings → Reset → Remove Findings (AIA-0303) both build the same archive, and
-/// both must wait out the same dismissal animation before anything can be presented.
-///
-/// MainActor-isolated because the snapshot read goes through `FindingRepository`'s viewContext; the
-/// expensive part is explicitly handed off the actor. Callers keep what actually differs between the
-/// two screens: their own in-progress flag, their own logging, their own error surface, and their own
-/// presenter.
+/// Settings offers a ZIP before removal. Snapshot on the main actor and build the archive off it.
 @MainActor
 enum FindingsEscapeHatch {
 	/// Snapshots every stored finding, builds the export ZIP off the MainActor, and returns its URL

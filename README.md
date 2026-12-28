@@ -15,6 +15,7 @@ The flagship use case — and where the name comes from — is archeology: brows
 | `ios/` | The Xcode workspace (`MLBrowser.xcworkspace`), app sources, unit/UI/architecture tests, test plans, and Xcode Cloud `ci_scripts/` |
 | `Package.swift`, `Sources/NativeModelConverter/` | `NativeModelConverter` Swift package: a native `.aiagraph` → Core ML converter used by the iOS app. |
 | `Tools/` | `ProjectTool` — a SwiftPM CLI for repo setup, pinned-tool installation, and secrets management |
+| (external) | [HeadlessKit](https://github.com/aiarcheology-com/HeadlessKit) powers [Debug automation](specification/HEADLESS.md) in ML Browser and ProjectTool. |
 | `scripts/` | Developer scripts: lint, codegen, architectural tests, unit tests |
 | `cloudflare/` | Cloudflare Worker relaying Sentry issues into GitHub Issues ([details](cloudflare/README.md)) |
 | `.github/workflows/` | CI: SwiftLint, Harmonize (architecture tests), issue-key automation |
@@ -409,11 +410,9 @@ battery or performance attribution — that's Xcode Organizer / MetricKit / Sent
 compiled default. Values resolve through a ConfigCat adapter and are published by
 `FeatureFlagsState`. Two things to internalise before touching them:
 
-- **They fail open.** Defaults are `true`, so offline / bad key / outage leaves a "killed"
-  feature **on**. This is not a guaranteed remote kill switch.
-- **Not every flag may apply live.** `isPaymentsEnabled` is captured once at launch, because
-  `SubscriptionGateView` is the app root — a mid-session flip would drop a paywall on a user
-  who is mid-detection. `isModelCatalogEnabled` applies live.
+- **Each flag has a fallback.** The catalog defaults on. New share-link emission defaults off.
+- **Session decisions stay stable.** Analytics identity is captured at launch. Model catalog
+  changes apply live. The browser is free regardless of the remote configuration.
 
 Keys live in 1Password (`ConfigCat Keys`); Debug builds use the ConfigCat **Test**
 environment, Release uses **Production**. Tests and previews never touch the network.

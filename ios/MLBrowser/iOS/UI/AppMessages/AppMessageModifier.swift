@@ -8,8 +8,7 @@
 import SwiftUI
 
 /// Presents the currently-owned remote message as a prominent top banner, for the surface that is
-/// mounted right now. Attached once at the scene root, *above* the subscription / analytics gates
-/// (like ``ScreenshotReportModifier``), so a message can appear over the paywall too.
+/// mounted right now. Attach at the scene root.
 ///
 /// Auth is no longer an input (AIA-0536): sign-in became a transient sheet rather than a root
 /// screen, so there is no login *surface* to target — see ``MessageSurfaceResolver``.
@@ -23,11 +22,7 @@ import SwiftUI
 /// the view tree while visible (the AIA-0448 hazard cannot apply here).
 struct AppMessageModifier: ViewModifier {
 	@ObservedObject var messageCenter: MessageCenterState
-	@ObservedObject var subscriptionState: SubscriptionState
 	@ObservedObject var analytics: AnalyticsState
-	/// Observed, not passed as a value: the window opens and closes on its own schedule (a startup
-	/// reconciliation, an expiry wake-up), and the mounted surface changes with it (AIA-0556).
-	@ObservedObject var freeAccess: FreeAccessState
 
 	/// App-ready flag, passed as a value: the scene root re-renders this modifier when it flips
 	/// (the body already branches on `appState.isReady`), so it needs no separate observation.
@@ -40,9 +35,6 @@ struct AppMessageModifier: ViewModifier {
 	private var surface: MessageSurface? {
 		MessageSurfaceResolver.surface(
 			isReady: isReady,
-			paymentsSurfaceEnabled: subscriptionState.isPaymentsSurfaceEnabled,
-			isSubscribed: subscriptionState.isSubscribed,
-			freeAccess: freeAccess.availability,
 			// Anything short of resolved counts as pending: a message banner over a consent
 			// question, a hold, or a "needs connection" screen is wrong for the same reason.
 			analyticsChoicePending: analytics.consentPresentation != .resolved
@@ -71,9 +63,7 @@ struct AppMessageModifier: ViewModifier {
 			.animation(AppEnvironment.isRunningUITests ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: messageCenter.presented)
 			.onAppear { presentIfPossible() }
 			.onChange(of: surface) { _, newSurface in
-				// A surface change first evicts a presented message that does not target the new
-				// surface (a paywall-only banner must not ride through into the app), then presents
-				// the new surface's own head.
+				// Reconcile the current banner before presenting the next message.
 				if let newSurface {
 					messageCenter.reconcilePresented(for: newSurface)
 				}
@@ -316,20 +306,16 @@ struct AppMessageInlineRow: View {
 
 extension View {
 	/// Presents remote in-app messages as a top banner for the mounted surface. See
-	/// ``AppMessageModifier``. Attach at the scene root, above the subscription/analytics gates.
+	/// ``AppMessageModifier``. Attach at the scene root, above the analytics choice.
 	func appMessageBanner(
 		messageCenter: MessageCenterState,
-		subscriptionState: SubscriptionState,
 		analytics: AnalyticsState,
-		freeAccess: FreeAccessState,
 		isReady: Bool,
 		languageCode: String = AppMessage.deviceLanguageCode
 	) -> some View {
 		modifier(AppMessageModifier(
 			messageCenter: messageCenter,
-			subscriptionState: subscriptionState,
 			analytics: analytics,
-			freeAccess: freeAccess,
 			isReady: isReady,
 			languageCode: languageCode
 		))

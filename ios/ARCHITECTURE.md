@@ -30,43 +30,49 @@ Pragmatic MVVM-like, enforced by Harmonize architecture tests (see AGENTS.md §7
 `MLBrowser/iOS/State/DependencyContainer.swift` — a `@MainActor` singleton (`DependencyContainer.shared`)
 that lazily builds and shares the core dependencies: `dataController`, `settings`,
 `snapState`, `deepState`, `downloader`, `demoDataManager`, `authProvider`,
-`subscriptionProvider`, plus an eagerly-created `crashReporter` (so observability starts
+plus an eagerly-created `crashReporter` (so observability starts
 before anything can report).
 
 It is the app's **single** composition root (AIA-0385): it constructor-injects a fully-wired
 `AppState` via `makeAppState()`. `AppState` holds those injected instances and never reaches back
 into `DependencyContainer.shared`; Views never touch `.shared` either (they read from `AppState` or
 a dedicated environment value such as `\.usesRealAuth`). The only `.shared` sites are bootstrap —
-the `@main` entry and the background-session `UIApplicationDelegate`, which run outside the SwiftUI
-graph.
+the app entry points (`MLBrowser`, and `MLBrowserHeadless` in headless mode) and the
+background-session `UIApplicationDelegate`, which run outside the SwiftUI graph.
 
-Test isolation lives here: in DEBUG under tests, `usesMockAuth` / `usesMockSubscription`
-swap in in-memory mock providers so unit/UI tests never touch Clerk or StoreKit. The mocks
-are `#if DEBUG`, so they can never ship in Release/TestFlight.
+Debug tests use `usesMockAuth` to isolate Clerk unless a test explicitly selects real auth.
+The mock is excluded from Release. Headless mode selects its few
+explicit launch options here too (`HeadlessLaunchOptions`, AIA-0970), never through the test markers,
+and reads them only in headless mode (AIA-0991). Headless mode also forces the no-op crash reporter.
 
 ## App entry & gating
 
-`MLBrowser/iOS/UI/MLBrowser.swift` — `@main struct MLBrowser: App`. The root `AppState`
+`MLBrowser/iOS/UI/AppEntry.swift` — `@main enum AppEntry` launches `MLBrowser` (the SwiftUI app,
+`UI/MLBrowser.swift`) or, when launched with `-interface headless`, `MLBrowserHeadless`
+(`Headless/Entry/`), the same app without its views, served by the kit's `HeadlessKitUI` (see `specification/HEADLESS.md`). Its screen/action
+kit is the external HeadlessKit package (`aiarcheology-com/HeadlessKit`, pinned to an exact version). Only ProjectTool enables the `HeadlessHost` trait that keeps the kit’s serving code in Release (AIA-1006). Headless is
+a launch mode of the Debug app (AIA-0991; AIA-0970 made it a separate build):
+`AppEnvironment.isHeadlessMode` is read at launch, and the branch, the entry and its command server
+compile only under `DEBUG && AIA_BACKEND_ENV_development`, so Release and a Debug build against
+production always launch `MLBrowser`.
+
+Both entries bootstrap through `AppRuntime` (`State/AppRuntime.swift`): observability, Clerk, then
+the composition root, in that order. `AppRuntime.start()` then runs the process-level work that
+used to hang off the root scene — store-dependent services, the detailed-log brake,
+background and foreground handling, and auth once `AppState.isReady` is true.
+Presentation stays in the UI entry: overlays, URL intake, the production banner, and the Clerk
+session watcher.
+
+The root `AppState`
 (`@StateObject`) is built by `DependencyContainer.makeAppState()`: it receives the shared services
 by constructor injection (`snap`, `deep`, `dataController`, `settings`, `downloader`,
-`demoDataManager`, auth/subscription providers) and additionally owns the view-derived state
-(`browserState`, `guide`, renderers, `tour`, `authState`, `subscriptionState`, …).
+`demoDataManager`, account session) and additionally owns the view-derived state
+(`browserState`, `guide`, renderers, `tour`, `authState`, …).
 
-The UI is gated in layers before the app proper appears:
-
-```text
-SubscriptionGateView      (AIA-0343 — the app root since AIA-0536)
-  └─ AnalyticsChoiceGate  (AIA-0447 — the optional-analytics question)
-       └─ ContentView     (the browser + detection UI)
-```
-
-Signing in is **not** a gate: `AuthGateView` was the outermost layer until AIA-0536, and the view
-itself has since been deleted — sign-in is a contextual sheet (`SignInSheet`). Access is `payments surface off || StoreKit entitled
-|| app-managed free window open`, resolved in that order by `RootGateDisplay`
-(`UI/Subscription/SubscriptionGateView.swift`). The free window (AIA-0556) is a 14-day period owned
-by `FreeAccessWindow` / `FreeAccessAnchorService` / `FreeAccessState`, anchored in UserDefaults and
-mirrored into the Keychain so a reinstall resumes it rather than restarting it. `AUTH-SUBSCRIPTION.md`
-holds the full order, the state table and the edge cases.
+The browser is free. `OnboardingView` presents Welcome and starts the armed tour. The
+nested `AnalyticsChoiceGate` defers the optional analytics question until onboarding ends.
+The browser remains mounted under Welcome and its controls are hidden from VoiceOver.
+`SignInSheet` is contextual. See [authentication and onboarding](../specification/AUTH.md).
 
 A `BackgroundDownloadAppDelegate` bridges background `URLSession` completion back into
 `Downloader` for downloads that finish while the app is suspended.
@@ -99,27 +105,27 @@ in-memory-store testing caveats.
 
 ## Feature flags
 
-Significant/risky surfaces (payments, model catalog) are gated behind **remote** flags served by
+Features such as the model catalog are gated behind **remote** flags served by
 ConfigCat (AIA-0350), flippable without an App Store release. `FeatureFlagKey`
 (`MLBrowser/iOS/State/FeatureFlags.swift`) declares each key and its compiled default;
 `ConfigCatFeatureFlagProvider` resolves them behind the `FeatureFlagProviding` seam; and
 `FeatureFlagsState` publishes an immutable `FeatureFlagSnapshot` to the UI.
 
-Defaults fail **open**, so an unreachable ConfigCat leaves shipped behaviour intact rather than
-crippling the app. Debug builds read the Test environment; TestFlight and App Store read
+Each flag has an explicit fallback. Debug builds read the Test environment; TestFlight and App Store read
 Production. Views observe `FeatureFlagsState` directly rather than through `AppState`. See
-**FEATUREFLAGS.md** (repo root) and **AGENTS.md §3** for the rules.
+[FEATUREFLAGS.md](../specification/FEATUREFLAGS.md) and **AGENTS.md §3** for the rules.
 
 ## Source layout (`ios/MLBrowser/iOS/`)
 
 | Dir | Contents |
 |-|-|
-| `UI/` | SwiftUI views by feature (`Screens`, `Drawer`, `Auth`, `Subscription`, `Findings`, `Annotation`, `Tour`, `SettingsView`, …); app entry `MLBrowser.swift` |
-| `State/` | State objects, `DependencyContainer`, `DataController`, auth/subscription providers |
+| `UI/` | SwiftUI views by feature (`Screens`, `Drawer`, `Auth`, `Onboarding`, `Findings`, `Annotation`, `Tour`, `SettingsView`, …); app entry `AppEntry.swift` and `MLBrowser.swift` |
+| `State/` | State objects, `DependencyContainer`, `DataController`, account session |
 | `Drivers/` | Detection engine: `Driver`, `DeepDriver`, `Detector`, `Classificator`, `DetectionTiling`, demo models |
 | `Rendering/` | WebView snapshotting: `WebViewRenderer`, `DefaultRenderer`, `Snapshot` |
 | `Persistence/` | Core Data classes, `.xcdatamodeld`, migrations |
 | `Services/` | Stateless workers (e.g. `ModelLoadingService`) |
+| `Headless/` | Headless mode (AIA-0970, AIA-0991): screens and actions over `AppState`, launch options, and the `Entry/` app; see `specification/HEADLESS.md` |
 | `Tools/` | Cross-cutting helpers: reporting/observability, testability, extensions, localization |
 | `Resources/`, `Assets/`, `Generated/` | `Localizable.xcstrings`, assets, generated `L10n.swift` |
 

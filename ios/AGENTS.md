@@ -15,7 +15,7 @@ scope. Prefer a focused behavior fix; do not add adjacent cleanup to satisfy a s
 - [TESTING.md](../specification/TESTING.md): suite selection, commands, fixtures, and result interpretation.
 - [MLBrowser/README.md](MLBrowser/README.md): setup, pinned tools, secrets, and cache troubleshooting.
 - Read [MAP_LOCATION.md](../specification/MAP_LOCATION.md), [USER_DATA_PERSISTENCE.md](../specification/USER_DATA_PERSISTENCE.md),
-  [AUTH-SUBSCRIPTION.md](../specification/AUTH-SUBSCRIPTION.md), [FEATUREFLAGS.md](../specification/FEATUREFLAGS.md),
+  [AUTH.md](../specification/AUTH.md), [FEATUREFLAGS.md](../specification/FEATUREFLAGS.md),
   [USERMESSAGING.md](../specification/USERMESSAGING.md), or [LOGGING_GUIDE.md](../specification/LOGGING_GUIDE.md) when touching
   that domain. A domain-specific `ARCHITECTURE.md` is additional context for its code.
 
@@ -39,7 +39,7 @@ scope. Prefer a focused behavior fix; do not add adjacent cleanup to satisfy a s
 - Flag keys/defaults are declared in `FeatureFlagKey`; use literal `rawValue` keys and published
   snapshots. Provision a remote key before shipping its reader. Choose and test each fallback;
   do not assume all flags fail open. Never block launch on remote config.
-- Decide live versus launch-captured behavior explicitly. Root gating such as `isPaymentsEnabled`
+- Decide live versus launch-captured behavior explicitly. Account-scoped analytics identity
   uses `LaunchCapturedFlags` through the composition root, not an early live snapshot. See
   [FEATUREFLAGS.md](../specification/FEATUREFLAGS.md) for observation behavior and verification.
 - New views should have lightweight previews for representative states without real network/stores.
@@ -107,7 +107,7 @@ at the declaration; do not weaken a whole guard. Legacy boundary allowlists only
   by hand. When meaning changes, create a new key and remove the old one so translations cannot
   silently preserve the old meaning. Ordinary typo/copy tightening may retain the key.
 - Preserve format-specifier count, kind, and positional indices. Author CLDR plural categories
-  required by each locale, not just English. Use the tool's restricted-copy workflow for legal/billing
+  required by each locale, not just English. Use the tool's restricted-copy workflow for legal and irreversible-action
   strings; preserve product meaning and established store terminology.
 - `./scripts/localization.sh` is the local and GitHub CI semantic gate. Harmonize adds Swift catalog
   assertions. `./scripts/check_localization_build.sh` separately checks that an Xcode build leaves

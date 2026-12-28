@@ -6,14 +6,12 @@
 //
 
 import SwiftUI
-import StoreKit
 import ClerkKit
 import ClerkKitUI
 
 /// Navigation routes pushed onto the Settings stack (AIA-0340).
 private enum AccountRoute: Hashable {
 	case profile
-	case subscription
 	/// The app's own delete-account screen, reached from the row this file injects into Clerk's
 	/// profile one place under Sign out (AIA-0891). It rides `AccountRoute` rather than a type of
 	/// its own because Clerk pushes a custom row's route onto the *host's* path, and a second route
@@ -27,36 +25,11 @@ struct SettingsForm: View {
 	/// initializer (it is not an `ObservableObject`), from `DrawerContent`.
 	let findingRepository: FindingRepository
 
-	/// Auth, for the account section (AIA-0536). Sign-in is optional under the paywall-first gate
-	/// order, so signed-out is a state Settings must render rather than one it can assume away.
 	@ObservedObject var authState: AuthState
 
 	/// Cloud sync, for the back-up switch in the account section (AIA-744). Settings is where a
 	/// reversible data choice lives in this app -- it is where the analytics one already is.
 	@ObservedObject var findingsSync: FindingsSyncCoordinator
-
-	/// When the app-managed free window runs out, or `nil` when none is open (AIA-0556).
-	///
-	/// A plain `Date?` rather than the whole `FreeAccessState`: Settings only needs to state the
-	/// date, and it cannot change while this sheet is up — the expiry is frozen at grant. Passed by
-	/// initializer for the same reason `findingRepository` is.
-	var freeAccessEndsOn: Date?
-
-	/// Whole calendar days left in that window, read **when it is asked for** rather than captured
-	/// here (AIA-0623). Forwarded to the paywall, which needs it at the instant Subscribe is tapped.
-	///
-	/// A closure where its neighbour above is a plain value, and the difference is not stylistic:
-	/// the end date is frozen at grant, but the count is derived from the clock and the window can
-	/// run out while this sheet is up. Passing a snapshot would let the paywall tell someone they
-	/// still have days the gate has already stopped honouring.
-	let freeAccessDaysRemaining: () -> Int?
-
-	/// Clears both halves of the free-access anchor, for the DEBUG-only reset row (AIA-0826).
-	///
-	/// A closure rather than the state object, for the reason its two neighbours above are values:
-	/// Settings needs one action, not a window it might start reading. Optional and defaulted so a
-	/// preview — and a Release build, which has no row to call it from — passes nothing.
-	let debugResetFreeAccess: (() throws -> Void)?
 
 	@Environment(\.dismiss) private var dismiss
 	@Environment(DrawerManager.self) private var drawer
@@ -64,7 +37,6 @@ struct SettingsForm: View {
 	@EnvironmentObject var settings: Settings
 	@EnvironmentObject var chromeState: AppChromeState
 	@EnvironmentObject var detectionState: DetectionSessionState
-	@EnvironmentObject var subscriptionState: SubscriptionState
 	@EnvironmentObject var analytics: AnalyticsState
 	/// Remote Settings-surface messages (AIA-0115). Observed directly, like in `AppDescriptionView`,
 	/// because a nested `ObservableObject` does not republish through `AppState`.
@@ -75,14 +47,6 @@ struct SettingsForm: View {
 
 	/// Contextual sign-in, offered from the account section when signed out (AIA-0536).
 	@State private var showSignIn = false
-
-	/// The paywall, opened from the Subscription row while nothing is owned (AIA-0556).
-	@State private var showPaywall = false
-
-	/// Whether *this* Apple Account would still get the introductory free trial, or `nil` until
-	/// StoreKit has said — the paywall's three-valued rule (see `PaywallView.introOfferEligibility`),
-	/// borrowed so the account footer never promises a trial to a returning user (AIA-0562).
-	@State private var introOfferEligibility: Bool?
 	@FocusState private var isHistoryLimitFocused: Bool
 	/// Drives the Settings navigation stack so the embedded Clerk profile pushes onto it.
 	@State private var accountPath: NavigationPath
@@ -97,17 +61,11 @@ struct SettingsForm: View {
 		findingRepository: FindingRepository,
 		authState: AuthState,
 		findingsSync: FindingsSyncCoordinator,
-		freeAccessEndsOn: Date? = nil,
-		freeAccessDaysRemaining: @escaping () -> Int?,
-		startAtManageAccount: Bool = false,
-		debugResetFreeAccess: (() throws -> Void)? = nil
+		startAtManageAccount: Bool = false
 	) {
 		self.findingRepository = findingRepository
 		self._authState = ObservedObject(wrappedValue: authState)
 		self._findingsSync = ObservedObject(wrappedValue: findingsSync)
-		self.freeAccessEndsOn = freeAccessEndsOn
-		self.freeAccessDaysRemaining = freeAccessDaysRemaining
-		self.debugResetFreeAccess = debugResetFreeAccess
 		var path = NavigationPath()
 		if startAtManageAccount { path.append(AccountRoute.profile) }
 		self._accountPath = State(initialValue: path)
@@ -142,26 +100,6 @@ struct SettingsForm: View {
 				}
 				.navigationBarTitle(L10n.Settings.title, displayMode: .inline)
 				.toolbar { settingsToolbar }
-				// Keyed on the loaded product, so this runs again if the products arrive from anywhere
-				// else — the paywall sheet presented from this same screen loads them too. A one-shot
-				// task that ran while the list was still empty would leave eligibility unresolved for
-				// the life of the sheet, leaving the date-only footer standing next to a paywall that
-				// is offering the trial.
-				.task(id: subscriptionState.products.first?.id) {
-					// Resolve what the account footer may promise (AIA-0562/0576): the product's trial
-					// offer and this Apple Account's eligibility for it — the same off-the-launch-path
-					// fetch the paywall runs. Gated to exactly the state that renders the free-access
-					// footnote, so every other Settings visit skips the StoreKit round trip.
-					guard subscriptionState.isPaymentsSurfaceEnabled,
-						  !subscriptionState.isSubscribed,
-						  freeAccessEndsOn != nil else { return }
-					if subscriptionState.products.isEmpty {
-						await subscriptionState.loadProducts()
-					}
-					if let subscription = subscriptionState.products.first?.subscription {
-						introOfferEligibility = await subscription.isEligibleForIntroOffer
-					}
-				}
 
 				.onChange(of: mergedObservable) {
 					resetButtonColor = .red
@@ -179,33 +117,6 @@ struct SettingsForm: View {
 						// re-injection (AGENTS.md §3). Without it the value falls back to `false` on Mac
 						// and the sign-in button silently does nothing — the mock path has no configured
 						// Clerk instance, so `SignInSheet` refuses to present rather than trapping.
-						.environment(\.usesRealAuth, usesRealAuth)
-				}
-				// Subscribing from the Subscription row (AIA-0556). `isRootGate: false`, because this is
-				// not a gate: dismissal is the sheet's own, so there are no account controls and no
-				// findings escape hatch — both exist only where the paywall is a dead end. No
-				// `authState` either: sign-out and account deletion live in the Clerk profile one row
-				// below.
-				//
-				// `statesExpiredFreeAccess` defaults false, which is what this presentation wants:
-				// someone opening this voluntarily has lost nothing, so the screen offers the
-				// subscription rather than announcing an ending. Note that it is otherwise the *same*
-				// screen as the wall now, benefit bullets and 3.1.2 copy included — AIA-0567 retired
-				// acceptance criterion 8, so this sheet is no longer develop's paywall and the
-				// free-access flag no longer makes it so.
-				//
-				// This is the one presentation that can be reached *during* an open window, so it is the
-				// one that must hand the paywall the day count: subscribing here is what forfeits the
-				// rest of the window (AIA-0623). The accessor, not a value — see the property.
-				.sheet(isPresented: $showPaywall) {
-					PaywallView(
-						subscriptionState: subscriptionState,
-						analytics: analytics,
-						freeAccessDaysRemaining: freeAccessDaysRemaining
-					)
-						// A second sheet boundary, like the sign-in sheet above: custom environment
-						// values do not reliably cross one on Mac (AGENTS.md §3), and the paywall reads
-						// this to decide whether its own sign-in sheet may build Clerk's view.
 						.environment(\.usesRealAuth, usesRealAuth)
 				}
 				// Signing out from inside Clerk's embedded profile dismisses the whole Settings sheet
@@ -275,10 +186,8 @@ struct SettingsForm: View {
 				])
 				.environment(Clerk.shared)
 				.environment(\.clerkTheme, .app)
-		case .subscription:
-			SubscriptionStatusView(subscriptionState: subscriptionState)
 		case .deleteAccount:
-			DeleteAccountView(authState: authState, isPaymentsSurfaceEnabled: subscriptionState.isPaymentsSurfaceEnabled)
+			DeleteAccountView(authState: authState)
 		}
 	}
 
@@ -457,30 +366,6 @@ struct SettingsForm: View {
 		}
 	}
 
-	/// The app's own section — and, since AIA-0455, where the **subscription** lives.
-	///
-	/// It used to sit in the Account section, directly under the signed-in email address, which
-	/// said as plainly as a layout can: *this account is subscribed*. That is not the model the app
-	/// implements. Entitlement is scoped to the **Apple Account** that paid; the ML Browser account
-	/// is identity, and the two need not belong to the same person — which is the whole of AIA-0525.
-	/// Putting a subscription row under someone's email invited exactly the expectation the payment
-	/// model then breaks.
-	///
-	/// Here it reads as what it is: something about the app you are paying for, next to what the app
-	/// is. The free-access/trial footnote follows it for the same reason — it describes the
-	/// subscription, never the account.
-	/// Two groups, following the platform convention (Settings → General → Keyboard → Hardware
-	/// Keyboard is the reference): **a row whose explanatory text sits underneath gets its own
-	/// group**, so the caption reads as belonging to that row rather than to whichever row happens to
-	/// be last in a shared block.
-	///
-	/// That is why Subscription is separate. Its footnote ("Free until … no subscription, no payment
-	/// method") used to be the *section's* footer, so it rendered under Reset and read as a note
-	/// about resetting the app.
-	///
-	/// Only the first group carries the "ML Browser" header; the second is visually separate but
-	/// belongs to it, exactly as the platform does it. The detailed-log switch lives on the About
-	/// screen (`AppDescriptionView.debugSection`), with the version, build and support contact.
 	@ViewBuilder
 	private var mlBrowserSection: some View {
 		Section(header: Text(L10n.Settings.Section.mlBrowser)) {
@@ -496,73 +381,6 @@ struct SettingsForm: View {
 			}
 			.testability(Testability.NavigationLink.settingsReset)
 		}
-
-		// No Subscription section at all with payments off (AIA-0955): the app sells nothing, so a
-		// row naming a plan — "Free Beta" until then — is subscription UI with nothing behind it.
-		if subscriptionState.isPaymentsSurfaceEnabled {
-			Section(footer: subscriptionFootnote.map { Text($0) }) {
-				subscriptionRow
-			}
-		}
-	}
-
-	/// Subscription status and its entry points (AIA-0343), rendered in the ML Browser section.
-	///
-	/// Two states, rendered only with payments on: subscribed pushes the status submenu (status,
-	/// renewal, manage/cancel via Apple, restore); nothing owned opens the paywall — before AIA-0556
-	/// this was inert, which only became a problem once the free-access window let an unentitled
-	/// user reach Settings at all. Payments off used to show a "Free Beta" row here; since AIA-0955
-	/// the whole section is withheld instead.
-	@ViewBuilder
-	private var subscriptionRow: some View {
-		if subscriptionState.isSubscribed {
-			subscribedStatusRow
-		} else {
-			upgradeSubscriptionRow
-		}
-	}
-
-	private var subscribedStatusRow: some View {
-		NavigationLink(value: AccountRoute.subscription) {
-			HStack {
-				Text(L10n.Auth.Account.subscription)
-				Spacer()
-				Text(subscriptionState.isInTrial ? L10n.Subscription.trial : L10n.Paywall.active)
-					.foregroundColor(.secondary)
-			}
-		}
-		.testability(Testability.NavigationLink.settingsSubscription)
-	}
-
-	/// A plain tappable row rather than a `Button`, for the reason `replayOnboardingRow`
-	/// records below (AIA-0333): inside a `List`, the button style renders the *label* gray
-	/// and overrides `.foregroundStyle`, so this row alone read as disabled while every other
-	/// row in Settings — including the two other branches of this very property — drew its
-	/// label in the primary colour. `.buttonStyle(.plain)` fixes the colour but shrinks the
-	/// tap target to the text, so the fix is the same one already proven in this file: a full
-	/// -width `.contentShape` plus `.onTapGesture` (AIA-0623).
-	///
-	/// `.accessibilityElement(children: .combine)` is the one thing `replayOnboardingRow` does
-	/// not need and this row does: that row holds a single `Text`, this one holds two, and
-	/// without combining them there is no single element for the identifier and the button
-	/// trait to land on — the row would surface as two labelled leaves and the UI tests would
-	/// lose it. The trait is what keeps it announced as a control now that it is not a
-	/// `Button`.
-	private var upgradeSubscriptionRow: some View {
-		HStack {
-			Text(L10n.Auth.Account.subscription)
-			Spacer()
-			// "Not subscribed" also covers a lapse/refund before the gate refreshes.
-			Text(L10n.Subscription.notSubscribed)
-				.foregroundColor(.secondary)
-		}
-		.contentShape(Rectangle())
-		.onTapGesture {
-			showPaywall = true
-		}
-		.accessibilityElement(children: .combine)
-		.accessibilityAddTraits(.isButton)
-		.testability(Testability.Button.settingsUpgrade)
 	}
 
 	/// The Reset actions, reached via the "Reset" entry in the ML Browser section. "Remove Findings"
@@ -730,56 +548,7 @@ struct SettingsForm: View {
 		}
 	}
 
-	/// The one line under the **ML Browser** block that says what the user is currently paying, or
-	/// not (AIA-0556). `nil` renders no footer at all.
-	///
-	/// It followed the subscription row out of the Account section in AIA-0455 — it describes the
-	/// subscription, and under an email address it read as a statement about that account.
-	///
-	/// Two free periods run through this app and they are easy to confuse, which is the whole reason
-	/// this exists. The app-managed window is free *usage*: no subscription, no card, measured from
-	/// install. Apple's introductory offer is a free *trial*: it belongs to a subscription, needs a
-	/// payment method, and is measured from the purchase. The two never show together — the first is
-	/// only reachable while unsubscribed, the second only once subscribed — so each line can state
-	/// its own terms without hedging about the other.
-	///
-	/// The free-access line may also *mention* the trial ("an extra free trial of 2 weeks"), and
-	/// that mention is a per-user claim about money: a returning Apple Account gets no second
-	/// trial. So it follows the paywall's rule — stated only once the product's free-trial offer
-	/// AND this user's eligibility are both confirmed; anything unresolved or negative falls back
-	/// to the date-only sentence (AIA-0562/0576). Under-claiming is the safe direction: the
-	/// paywall states the trial at the moment of subscribing, while nothing would ever correct an
-	/// over-claim left standing here.
-	private var subscriptionFootnote: String? {
-		guard subscriptionState.isPaymentsSurfaceEnabled else { return nil }
-		if subscriptionState.isSubscribed {
-			guard subscriptionState.isInTrial, let ends = subscriptionState.currentExpirationDate else { return nil }
-			return L10n.Settings.Subscription.trialFootnote(ends.formatted(date: .abbreviated, time: .omitted))
-		}
-		guard let freeAccessEndsOn else { return nil }
-		let windowEnds = freeAccessEndsOn.formatted(date: .abbreviated, time: .omitted)
-		if let product = subscriptionState.products.first,
-		   product.hasFreeTrialIntroOffer,
-		   introOfferEligibility == true,
-		   let period = product.subscription?.introductoryOffer?.period.localizedDescription {
-			// A new key, not an edit of the old one (AIA-0623). `freeAccessFootnote` said subscribing
-			// starts "an extra free trial", and directly under a "Free until <date>" line that reads
-			// as *additional to the days you have left* — which is the belief this ticket exists to
-			// correct, one tap from the button that acts on it. Changing the English in place would
-			// have left the other 16 locales holding a fluent translation of the old meaning, and no
-			// gate can see that (AGENTS §8): the ratchet counts presence and `verify` checks shape.
-			return L10n.Settings.Subscription.freeAccessFootnoteWithTrial(windowEnds, period)
-		}
-		return L10n.Settings.Subscription.freeAccessFootnoteNoTrial(windowEnds)
-	}
-
-	/// Identity only, since AIA-0455 moved the subscription to the ML Browser section: sign in, who
-	/// is signed in, and Clerk's profile. Nothing here is about money except the warning that
-	/// deleting the account does not stop it.
-	/// The back-up switch (AIA-744).
-	///
-	/// Only while signed in and only when the build has a Worker: offering to turn off something
-	/// that cannot happen would be a promise about a feature the user does not have.
+	/// Account actions and offline status remain available in Settings.
 	@ViewBuilder
 	private var backUpToggle: some View {
 		if let account = authState.accountIdentifier, findingsSync.isCloudConfigured {
@@ -805,17 +574,7 @@ struct SettingsForm: View {
 				accountIdentityRows
 				manageAccountRows
 			}
-			// On the **rows**, not on the `Section`. The rows need it: the signed-out row is a
-			// `Button`, and inside a `List` SwiftUI draws a button's label in the tint colour, which
-			// is the same mechanism that made the Subscription row look disabled (AIA-0623).
-			//
-			// A modifier on the `Section` reaches its header too, and drew "Account" in `.primary`
-			// while every other header in this Form — Annotation, Web Content, ML Browser — kept the
-			// system's own header colour, so the one section with a colour was the one that looked
-			// wrong. `Group` applies the modifier to each child individually, so the rows are
-			// unchanged and the header is left to inherit. Deliberately inheriting rather than
-			// restating a grey on the header: a literal would be a second opinion about a colour the
-			// system owns, and would drift from the other five headers the first time it changed.
+			// Keep account actions visibly distinct from disabled controls.
 			.foregroundColor(.primary)
 		}
 	}
@@ -873,34 +632,6 @@ struct SettingsForm: View {
 				Text(L10n.Auth.Account.manage)
 			}
 			.testability(Testability.NavigationLink.settingsManageAccount)
-
-			// Deleting the account does not stop Apple billing (AIA-0528). This is the only
-			// delete path a *subscribed* user can walk, since the paywall's own account
-			// controls are unreachable once entitled.
-			//
-			// It used to be the only place the app could say so at all, because Clerk owned
-			// the sole delete confirmation and its copy is not ours to amend. AIA-0891 added
-			// one we do own — `DeleteAccountView`, reached from the row this section pushes
-			// to — and its confirmation carries the same warning. This note is kept rather
-			// than retired: Clerk's own delete under Security is still reachable, still
-			// unamendable, and a subscriber who walks that path would otherwise be told
-			// nothing about billing at all.
-			//
-			// Placed directly under the row it warns about rather than in the section footer:
-			// that footer already carries the free-access/trial line, sits two pushes from
-			// Clerk's delete button, and composing the two would mean a second variant for the
-			// in-trial case. One key, adjacent to the control, says it once.
-			//
-			// Rendered only when subscribed — telling a non-subscriber their subscription
-			// continues would be its own untruth — and `.secondary` is restated on the leaf
-			// because the rows' `.foregroundColor(.primary)` below would otherwise make a note
-			// read as a statement.
-			if subscriptionState.isSubscribed {
-				Text(L10n.Auth.Account.deleteBillingNote)
-					.font(.footnote)
-					.foregroundStyle(.secondary)
-					.testability(Testability.Label.settingsDeleteBillingNote)
-			}
 		}
 	}
 
@@ -911,96 +642,9 @@ struct SettingsForm: View {
 				NavigationLink(destination: SentryStatsView()) {
 					Text(L10n.Settings.Sentry.title)
 				}
-				#if DEBUG
-				resetFreeAccessRow
-				#endif
 			}
 		}
 	}
-
-	#if DEBUG
-	/// Clears the free-access anchor so the next launch is a first install (AIA-0826).
-	///
-	/// `#if DEBUG` **on top of** the section's own gate, which is not redundant: that gate is
-	/// `isAppStoreDistribution.not`, which is true under TestFlight. A reset row in a tester's
-	/// hands is an unlimited free-window farm — exactly what the durable anchor exists to prevent
-	/// (#557) — so the guarantee has to be that the code is not in the binary at all.
-	///
-	/// `verbatim:` because this never ships and must never be translated: a developer tool, in the
-	/// vocabulary of the code it resets. It is also the only way to keep it out of the string
-	/// catalog, which `SWIFT_EMIT_LOC_STRINGS` would otherwise extract a literal into.
-	@ViewBuilder
-	private var resetFreeAccessRow: some View {
-		if let debugResetFreeAccess {
-			Button(role: .destructive) {
-				alertItem = AlertItem(
-					title: Text(verbatim: "Reset free access?"),
-					message: Text(verbatim: """
-						Clears the free-access anchor from this app's UserDefaults and from the \
-						keychain, where deleting the app does not reach. The next launch then \
-						reconciles as a first install.
-
-						It grants a new 14-day window and shows the day-0 Welcome only if nothing \
-						else refuses: an entitlement you already hold, payments off, or the \
-						free-access flag off.
-						"""),
-					primaryButton: .destructive(Text(verbatim: "Reset")) {
-						performDebugFreeAccessReset(debugResetFreeAccess)
-					},
-					secondaryButton: .cancel()
-				)
-			} label: {
-				Text(verbatim: "Reset free access")
-			}
-		}
-	}
-
-	/// Runs the reset and reports what actually happened.
-	///
-	/// The success alert asks for a relaunch rather than claiming the app is now in a first-run
-	/// state, because it is not: `FreeAccessState.availability` settled at launch and deliberately
-	/// never settles twice, so the gate above this sheet is still holding the answer the old anchor
-	/// produced. The stores are what changed, and they are read on the next launch.
-	private func performDebugFreeAccessReset(_ reset: () throws -> Void) {
-		do {
-			try reset()
-			alertItem = AlertItem(
-				title: Text(verbatim: "Free access reset"),
-				message: Text(verbatim: """
-					Both stores are empty, and nothing in this session will write them back. \
-					The access decision made at launch stands until you quit and relaunch.
-					"""),
-				dismissButton: .default(Text(L10n.Common.ok))
-			)
-		} catch {
-			// Named rather than swallowed: a keychain delete that failed left the anchor in place,
-			// and the durable copy is deleted first precisely so this leaves both stores untouched.
-			alertItem = AlertItem(
-				title: Text(L10n.Alert.Error.title),
-				message: Text(verbatim: "Nothing was reset: \(Self.debugResetFailureReason(error))."),
-				dismissButton: .default(Text(L10n.Common.ok))
-			)
-		}
-	}
-
-	/// Why a reset failed, in terms the person reading it can act on.
-	///
-	/// Not `localizedDescription`: `FreeAccessAnchorError` is a plain `Error`, so that property
-	/// synthesises "The operation couldn't be completed. (… error 0.)" — which names neither the
-	/// failure nor the one number that identifies it. The `OSStatus` is the whole diagnosis here;
-	/// `-34018` (`errSecMissingEntitlement`) in particular says the build cannot reach the keychain
-	/// at all, which is a signing problem and not a reset that merely went wrong.
-	private static func debugResetFailureReason(_ error: Error) -> String {
-		switch error {
-		case FreeAccessAnchorError.keychain(let status):
-			return "keychain error \(status)"
-		case FreeAccessAnchorError.malformedRecord:
-			return "the stored anchor could not be decoded"
-		default:
-			return String(describing: error)
-		}
-	}
-	#endif
 
 	// MARK: - Helpers
 

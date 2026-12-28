@@ -41,7 +41,7 @@ final class MessageCenterState: ObservableObject {
 		var appVersion: String?
 	}
 
-	/// The message currently owned by an alert surface (login / paywall / inApp). A single global
+	/// The message currently owned by the in-app banner. A single global
 	/// slot: only one alert message is ever on screen, and `presentNextIfNeeded` no-ops while it is
 	/// non-nil. Cleared on dismiss/reply and whenever re-evaluation finds it no longer visible.
 	@Published private(set) var presented: AppMessage?
@@ -102,11 +102,9 @@ final class MessageCenterState: ObservableObject {
 	private var backstopTask: Task<Void, Never>?
 	private var backstopGeneration = 0
 
-	/// The alert surfaces, in the fixed order used to resolve a tapped notification's message.
-	/// `aboutApp` and `settings` are deliberately absent: they render inline and never own
-	/// `presented`. This list also gates `notifiableMessages()` — a message no alert surface can
-	/// present must not be notified, or its tap resolves to nothing.
-	private static let alertSurfaces: [MessageSurface] = [.login, .paywall, .inApp]
+	/// Only the in-app banner can present a tapped notification. Login is a legacy
+	/// payload value and the About and Settings surfaces render inline.
+	private static let alertSurfaces: [MessageSurface] = [.inApp]
 
 	/// The furthest ahead the boundary timer will schedule a single sleep. Longer boundaries are
 	/// picked up by the next foreground/refresh trigger instead; this only bounds the wake latency
@@ -224,11 +222,7 @@ final class MessageCenterState: ObservableObject {
 	}
 
 	/// Clears a presented message that does not target `surface` — called by the banner modifier
-	/// when the mounted surface changes (e.g. sign-in moves login → inApp). Without this, a
-	/// login-only banner would ride along onto a surface it never targeted. Not marked seen: the
-	/// message returns the next time its own surface mounts. A notification-tap queue jump is
-	/// unaffected — taps present within a stable surface, and once the surface changes the same
-	/// targeting rule should apply.
+	/// when the mounted surface changes. Eviction does not mark the message seen.
 	func reconcilePresented(for surface: MessageSurface) {
 		guard let current = presented, !current.surfaces.contains(surface) else { return }
 		LoggingPolicy.debug(
@@ -347,7 +341,7 @@ final class MessageCenterState: ObservableObject {
 		for surface in Self.alertSurfaces {
 			let visible = liveMessages.filter {
 				$0.surfaces.contains(surface)
-					&& isVisibleOnAlertSurface($0, surface: surface, seen: seen, replied: replied, isSignedIn: isSignedIn)
+					&& isVisibleOnAlertSurface($0, seen: seen, replied: replied, isSignedIn: isSignedIn)
 			}
 			nextQueues[surface] = Self.sorted(visible)
 		}
@@ -368,8 +362,8 @@ final class MessageCenterState: ObservableObject {
 
 		LoggingPolicy.debug(
 			"App messages: decoded \(allDecoded.count), live \(liveMessages.count) — "
-				+ "inApp \(queues[.inApp]?.count ?? 0), paywall \(queues[.paywall]?.count ?? 0), "
-				+ "login \(queues[.login]?.count ?? 0), about \(aboutMessages.count), "
+				+ "inApp \(queues[.inApp]?.count ?? 0), "
+				+ "about \(aboutMessages.count), "
 				+ "settings \(settingsMessages.count)",
 			logger: .state
 		)
@@ -387,11 +381,9 @@ final class MessageCenterState: ObservableObject {
 	}
 
 	/// Whether `message` should show on an alert surface given the current gates. Informational
-	/// messages hide once seen; interactive messages require sign-in, are always hidden on `login`
-	/// (pre-auth, display-only), and hide once replied (server ∪ local).
+	/// messages hide once seen. Interactive messages require sign-in and hide once replied.
 	private func isVisibleOnAlertSurface(
 		_ message: AppMessage,
-		surface: MessageSurface,
 		seen: Set<String>,
 		replied: Set<String>,
 		isSignedIn: Bool
@@ -399,7 +391,6 @@ final class MessageCenterState: ObservableObject {
 		guard message.isInteractive else {
 			return !seen.contains(message.id)
 		}
-		if surface == .login { return false }
 		guard isSignedIn else { return false }
 		return !replied.contains(message.id)
 	}

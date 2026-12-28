@@ -10,14 +10,7 @@ import ClerkKit
 import ClerkKitUI
 
 extension ClerkTheme {
-	/// App-matched theme for Clerk's prebuilt screens (`AuthView`, `UserProfileView`) so they read as
-	/// part of AI Archeology rather than Clerk's default styling. Clerk only exposes palette / font /
-	/// corner-radius tokens — the screens' layout (avatar header, row structure, "Secured by Clerk"
-	/// footer) is fixed and can't be made into a native grouped `Form`.
-	///
-	/// Lives in its own file rather than beside the auth gate (AIA-0536): `SettingsView` depends on
-	/// it, and the gate that used to host it is being dismantled by the paywall-first cut-over. A
-	/// definition that outlives its neighbours should not sit inside one of them.
+	/// Use the app theme on the contextual Clerk sheet.
 	@MainActor
 	static let app = ClerkTheme(
 		colors: .init(

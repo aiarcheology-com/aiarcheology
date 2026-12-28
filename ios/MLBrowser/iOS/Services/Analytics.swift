@@ -12,82 +12,12 @@ import Foundation
 /// The deliberately small, allow-listed event surface for optional analytics. New events must be
 /// added here rather than passing arbitrary names or parameters through from UI code.
 enum AnalyticsEvent: Equatable {
-	case paywallShown
-	case subscribeTapped
 	case accountSignedIn
-	case subscriptionActivated
 	case modelImported(source: ModelAcquisitionSource)
 	case detectionSessionSummary(runCountBucket: DetectionRunCountBucket)
-
-	// The app-managed free-access window (AIA-0556, extended by AIA-0567). One funnel: a window
-	// opens, its Welcome screen is shown, the user goes exploring, onboarding ends one way or the
-	// other, and eventually the window runs out.
-	//
-	// The grant is once-per-window by construction — it is only ever possible for an install with no
-	// anchor. Expiry is not, because it is a fact about the clock rather than an act, and every
-	// launch after day 14 re-observes it; ``AnalyticsState/reportFreeAccessWindowExpiredIfNeeded()``
-	// is what keeps it a stage count rather than a launch count.
-	case freeAccessWindowGranted
-	case freeAccessContinueTapped
-	case freeAccessWindowExpired
-
-	/// The day-0 Welcome screen went on screen (AIA-0567).
-	///
-	/// Needed because the split took the day-0 population away from `paywallShown`: that event used
-	/// to fire for the day-0 paywall and now cannot, since ``WelcomeView`` is a different screen and
-	/// deliberately not a purchase screen. Without this the funnel would lose its second stage
-	/// entirely and `paywall.shown` would silently change meaning with no replacement.
-	///
-	/// Emitted where the once-per-window marker is written, so it cannot outnumber the screen.
-	case welcomeShown
-
-	/// Onboarding finished, or the user skipped out of it (AIA-0567).
-	///
-	/// The tour now sits between the Welcome screen and the consent question, which makes its
-	/// drop-off the first-run metric — and until this ticket there was no tour telemetry at all.
-	/// Both fire **only for a first run**: Settings → Replay terminates through the same methods,
-	/// and counting replays would let this stage outnumber `freeAccessWindowGranted`, which is
-	/// once-per-window.
-	///
-	/// `completed + skipped < continueTapped` by construction — a force-quit mid-tour emits neither.
-	/// That gap is abandonment, not event loss.
+	// First-run only. Replaying a tour from Settings does not count.
 	case onboardingTourCompleted
 	case onboardingTourSkipped
-
-	/// The free-days confirmation was raised — a purchase was about to forfeit an open window
-	/// (AIA-0623).
-	///
-	/// It exists as much for observability of the *screen* as of the user. This confirmation is the
-	/// only one in the app that no automated test can drive — the paywall's Subscribe button needs a
-	/// real StoreKit `Product`, which the UI-test mock cannot supply — so a dialog that silently
-	/// failed to present would otherwise leave no trace at all.
-	///
-	/// **What it can and cannot tell you.** A large gap between this and
-	/// ``freeAccessKeepDaysTapped`` is *suggestive* of an alert that never appeared; it is not proof,
-	/// because an ordinary behaviour produces the same shape: a user who chooses Subscribe Anyway and
-	/// then cancels Apple's own sheet also leaves a raise with nothing after it. Read the gap as a
-	/// prompt to go and look, never as a verdict.
-	case freeAccessConfirmShown
-
-	/// The user was told a purchase would forfeit the rest of their free window, and kept the days
-	/// (AIA-0623).
-	///
-	/// It separates the two ways a `subscribeTapped` can end without a `subscriptionActivated`:
-	/// backing out of *our* confirmation, versus cancelling Apple's sheet. That distinction is the
-	/// cost measurement for this change — an alert inserted in front of a purchase is a conversion
-	/// risk, and without this event nobody could say afterwards whether it was one.
-	///
-	/// **It is raised from the cancel-role button, which is why the confirmation is an `.alert`.** A
-	/// `.confirmationDialog` presents as a popover on iPad and the system omits cancel-role actions
-	/// from popovers, so "Keep My Free Days" would not have been rendered there at all: iPad users
-	/// would have kept their days by tapping outside, firing no action, and this count would have
-	/// been structurally short by a whole device family. An alert renders both actions everywhere,
-	/// so the only remaining way to leave without answering is to leave the app.
-	///
-	/// Bounded by `subscribeTapped`, never above it, because it can only follow one. It says nothing
-	/// about how many days were at stake: the window's own numbers stay on the device, for the same
-	/// reason the grant date does.
-	case freeAccessKeepDaysTapped
 
 	/// The first sync cycle that completed for an account (AIA-727). Answers one question — does
 	/// anyone actually use cloud findings — and nothing about what they store.
@@ -99,20 +29,11 @@ enum AnalyticsEvent: Equatable {
 
 	var name: String {
 		switch self {
-		case .paywallShown: "com.aiarcheology.paywall.shown"
-		case .subscribeTapped: "com.aiarcheology.subscribe.tapped"
 		case .accountSignedIn: "com.aiarcheology.account.signed_in"
-		case .subscriptionActivated: "com.aiarcheology.subscription.activated"
 		case .modelImported: "com.aiarcheology.model.imported"
 		case .detectionSessionSummary: "com.aiarcheology.detection.session_summary"
-		case .freeAccessWindowGranted: "com.aiarcheology.free_access.window_granted"
-		case .freeAccessContinueTapped: "com.aiarcheology.free_access.continue_tapped"
-		case .freeAccessWindowExpired: "com.aiarcheology.free_access.window_expired"
-		case .welcomeShown: "com.aiarcheology.welcome.shown"
 		case .onboardingTourCompleted: "com.aiarcheology.onboarding.tour_completed"
 		case .onboardingTourSkipped: "com.aiarcheology.onboarding.tour_skipped"
-		case .freeAccessConfirmShown: "com.aiarcheology.free_access.forfeit_confirm_shown"
-		case .freeAccessKeepDaysTapped: "com.aiarcheology.free_access.keep_days_tapped"
 		case .cloudSyncEnabled: "com.aiarcheology.cloud_sync.enabled"
 		case .cloudSyncQuotaBlocked: "com.aiarcheology.cloud_sync.quota_blocked"
 		}
@@ -120,15 +41,10 @@ enum AnalyticsEvent: Equatable {
 
 	var parameters: [String: String] {
 		switch self {
-		case .paywallShown, .subscribeTapped, .accountSignedIn, .subscriptionActivated,
-			 .freeAccessWindowGranted, .freeAccessContinueTapped, .freeAccessWindowExpired,
-			 .welcomeShown, .onboardingTourCompleted, .onboardingTourSkipped,
-			 .freeAccessConfirmShown, .freeAccessKeepDaysTapped,
+		case .accountSignedIn, .onboardingTourCompleted, .onboardingTourSkipped,
 			 .cloudSyncEnabled, .cloudSyncQuotaBlocked:
 			// Deliberately payload-free. The account is expressed only as the transport's
 			// hashed `clientUser`; the raw Clerk id must never travel as a parameter (AIA-0437).
-			// The window's own numbers — grant date, days remaining — stay on the device: they
-			// are a per-install timestamp, and a funnel needs the stage, not the calendar.
 			[:]
 		case let .modelImported(source):
 			["source": source.rawValue]
@@ -218,7 +134,7 @@ enum AnalyticsConsentScope: Equatable {
 
 /// What the consent gate should do right now (AIA-0536).
 ///
-/// A `Bool` cannot express this. Under the paywall-first gate order nothing blocks on auth, so the
+/// A `Bool` cannot express this. Browsing is independent of authentication, so the
 /// app can render before any scope is known — and a two-way branch would then *replace* a live
 /// content subtree when the scope resolves, destroying in-flight browser state.
 enum AnalyticsConsentPresentation: Equatable {
@@ -243,33 +159,12 @@ final class AnalyticsState: ObservableObject {
 	private let tracker: AnalyticsTracking
 	private let featureFlags: FeatureFlagsState
 	private var detectionRunCount = 0
-	/// Events recorded before the user answers the analytics choice (the login/paywall funnel).
+	/// Events recorded before the user answers the analytics choice.
 	/// Held in memory ONLY — never persisted, never logged — and flushed to the transport iff the
 	/// user enables analytics; discarded on decline, remote-flag-off, reset, or app termination.
 	/// This defers reporting until consent without anything leaving the device beforehand (AIA-0447).
 	private var pendingPreConsentEvents: [AnalyticsEvent] = []
-	/// Safety bound so a repeated `onAppear` cannot grow the buffer without limit — not a functional
-	/// cap. Payload-free events are collapsed on append; overflow evicts the newest **volume** event.
-	///
-	/// The old justification no longer holds and is worth stating plainly, because the bound is
-	/// unchanged and it would be easy to assume the reasoning is too. It used to read: "the consent
-	/// gate takes the screen the moment the deferral lifts, so nothing can accumulate behind it
-	/// indefinitely." AIA-0567 broke that. Consent now also waits for the onboarding tour, and a
-	/// tour abandoned mid-step — backgrounded, never terminated — leaves the user inside the app,
-	/// using it, with the buffer open for as long as they like. `modelImported` and
-	/// `detectionSessionSummary` both fire from in there.
-	///
-	/// Two changes restore a real bound rather than a hopeful one. Collapsing payload-free repeats
-	/// caps the funnel stages at one entry each, fewer than ten in total. And overflow evicts the
-	/// newest *volume* event rather than either end of the buffer, so no funnel stage can ever be
-	/// pushed out — by anything, at any length of session.
-	///
-	/// Both naive policies fail, in opposite directions, and a test pins each. Drop-oldest evicts
-	/// `freeAccessWindowGranted` first, the denominator every later stage is measured against.
-	/// Drop-newest never admits anything once full — which bites hardest at a cold hard wall, the
-	/// one surface that mounts no `AnalyticsChoiceGate` at all and so leaves `.ask` standing
-	/// indefinitely while `paywallShown` and `subscribeTapped` fire. There, drop-newest throws away
-	/// the Subscribe tap that converted.
+	/// Bound in-memory events while waiting for consent. Repeated payload-free events collapse.
 	private static let maxPendingPreConsentEvents = 16
 	private var featureFlagObservation: AnyCancellable?
 
@@ -522,40 +417,15 @@ final class AnalyticsState: ObservableObject {
 		}
 		// This scope has answered, and said no — drop.
 		if let scope = activeScope, consentApplies(to: scope) { return }
-		// Consent still an open question for whoever is here (including nobody yet, and nobody at
-		// all): record locally, deferred until they decide. Sent only if that scope enables
-		// analytics; discarded on decline, and discarded outright if a different scope is selected
-		// first (AIA-0447/0437/0536).
-		// Collapse repeats of payload-free events rather than stacking them (AIA-0567). This is what
-		// keeps the bound unreachable instead of merely survivable: the funnel stages are finitely
-		// many and each can now appear at most once, so no amount of re-mounting the paywall or
-		// re-tapping Subscribe can push a stage out of the buffer. The cost is that pre-consent
-		// *retry counts* are lost — a funnel wants "did they tap Subscribe", not how many times.
+		// Repeated payload-free events need one slot each.
 		if event.isCollapsibleWhileBuffered, pendingPreConsentEvents.contains(event) { return }
 		pendingPreConsentEvents.append(event)
-		// On overflow, evict the most recent **volume** event — never a funnel stage, and never the
-		// arrival that caused the overflow.
-		//
-		// Neither of the obvious policies works. Dropping the oldest evicts `freeAccessWindowGranted`
-		// first, the denominator every later stage is measured against, which biases conversion
-		// upward by shrinking it. Dropping the newest is worse in the case that matters most: once
-		// the buffer is full nothing new is ever admitted, so at a cold hard wall — which mounts no
-		// consent gate at all, leaving `.ask` standing indefinitely — a `subscribeTapped` arriving
-		// after a long session is refused entry. That is the tap that converted.
-		//
-		// Funnel stages are payload-free and already collapsed on append, so they are bounded by the
-		// number of distinct stages, well under the cap. What overflows is volume events, and the
-		// honest thing to lose is their tail.
+		// Keep the earliest volume events and preserve space for distinct onboarding and account events.
 		if pendingPreConsentEvents.count > Self.maxPendingPreConsentEvents {
 			if let volumeIndex = pendingPreConsentEvents.lastIndex(where: { $0.isCollapsibleWhileBuffered == false }) {
 				pendingPreConsentEvents.remove(at: volumeIndex)
 			} else {
-				// Unreachable while the number of *distinct* payload-free events stays under the cap
-				// — they collapse on append, so they cannot exceed their own count, which is well
-				// below 16. Written out anyway because the guarantee above is a claim about the
-				// funnel, and the obvious fallback quietly breaks it: removing from the front takes
-				// `freeAccessWindowGranted`, the denominator. Dropping the newest loses a late stage
-				// instead, which is the cheaper end to lose.
+				// Distinct payload-free events must fit below the limit.
 				assertionFailure("Pre-consent buffer overflowed with no volume event — the funnel stages have outgrown the cap.")
 				pendingPreConsentEvents.removeLast()
 			}
@@ -704,53 +574,6 @@ final class AnalyticsState: ObservableObject {
 	/// `account.signed_in` — the funnel's sign-in stage. Once per account, never once per launch.
 	func reportAccountSignedInIfNeeded() {
 		reportOncePerAccount(.accountSignedIn, markedBy: \.analyticsSignedInReportedAccountHash)
-	}
-
-	/// `subscription.activated` — conversion *timing* for this account. See ANALYTICS.md for why it
-	/// is not a conversion rate under the current gate order.
-	///
-	/// Refuses to fire for an entitlement whose provenance is anonymous (AIA-0536). Under
-	/// paywall-first, buying happens before signing in — often instead of it — so "an account holds
-	/// an entitlement" no longer implies that account bought it. Attributing it to whoever signs in
-	/// next would invent a conversion, and the funnel would over-count every anonymous purchase
-	/// followed by a sign-in. The honest report is nothing; a real association needs a backend that
-	/// can prove ownership.
-	func reportSubscriptionActivationIfNeeded() {
-		guard settings.subscriptionObservedAnonymously == false else { return }
-		reportOncePerAccount(.subscriptionActivated, markedBy: \.analyticsActivationReportedAccountHash)
-	}
-
-	/// `free_access.window_expired` — the free window ran out. Reported once per device, ever.
-	///
-	/// The marker is what makes this a funnel stage instead of a launch counter. Expiry is not an
-	/// act the user performs; it is a fact the app re-observes on **every** launch after day 14, so
-	/// an unguarded report would out-number `window_granted` by however often that user opens the
-	/// app — and the ratio between those two is the only thing the stage is good for.
-	///
-	/// Marked at *emit*, not at delivery, for the same reason ``reportOncePerAccount(_:markedBy:)``
-	/// is: an event emitted before consent is buffered and may never be delivered, and re-reporting
-	/// it later would count one expiry twice. Deliberately **not** account-scoped either — the
-	/// window belongs to the install, and nobody need be signed in for it to run out.
-	///
-	/// Reports nothing about the purchase that may follow. A subscription bought at this wall
-	/// carries whatever provenance the entitlement observer gives it, and with nobody signed in
-	/// that is anonymous and stays anonymous (AIA-0536) — a free period ending is not evidence of
-	/// who owns what came next.
-	func reportFreeAccessWindowExpiredIfNeeded() {
-		guard isAnalyticsFeatureEnabled, settings.analyticsFreeAccessExpiryReported == false else { return }
-		settings.analyticsFreeAccessExpiryReported = true
-		track(.freeAccessWindowExpired)
-	}
-
-	/// Record that the current entitlement was first seen with nobody signed in.
-	func markEntitlementObservedAnonymously() {
-		settings.subscriptionObservedAnonymously = true
-	}
-
-	/// Forget the anonymous provenance once the entitlement itself is gone: the next one is a fresh
-	/// purchase, and its provenance is decided when it arrives rather than inherited.
-	func forgetAnonymousEntitlementProvenance() {
-		settings.subscriptionObservedAnonymously = false
 	}
 
 	/// SHA-256 of the account id, so the device never persists a raw account identifier.

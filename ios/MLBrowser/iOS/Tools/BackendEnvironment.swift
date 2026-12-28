@@ -26,7 +26,7 @@ import ClerkKit
 /// restored from backup has none until `SKReceiptRefreshRequest` completes.
 ///
 /// It stays in use elsewhere, and not all of that is cosmetic — besides Settings' debug section,
-/// Sentry sampling and StoreKit sandbox detection, `DataController` uses it to choose Core Data
+/// Sentry sampling, `DataController` uses it to choose Core Data
 /// mapping-model inference and to gate destructive store-destruction recovery. Those are
 /// pre-existing and out of scope here; this type neither fixes nor worsens them. What it does fix
 /// is that no decision about *which backend holds user data* goes through that inference any more.
@@ -61,7 +61,7 @@ extension BackendEnvironment {
     #elseif AIA_BACKEND_ENV_development
     static let configured: BackendEnvironment = .development
     #else
-    #error("AIA_BACKEND_ENVIRONMENT must be set to exactly 'development' or 'production'. See AUTH-SUBSCRIPTION.md, 'Which backend a build talks to'.")
+    #error("AIA_BACKEND_ENVIRONMENT must be set to exactly 'development' or 'production'. See AUTH.md, 'Which backend a build talks to'.")
     #endif
 
     #if DEBUG
@@ -85,7 +85,11 @@ extension BackendEnvironment {
     @MainActor private static var isSwitching = false
 
     @MainActor
-    static func `switch`(to environment: BackendEnvironment) async -> Bool {
+    static func `switch`(to environment: BackendEnvironment, simulateHeadlessForTesting: Bool = false) async -> Bool {
+        // Headless mode is automation, and automation never touches production data (AIA-0970):
+        // it stays on the backend it was built for. It refuses even a switch to where it already
+        // is, so no answer from here can read as permission.
+        guard !AppEnvironment.isHeadlessMode, !simulateHeadlessForTesting else { return false }
         // The re-entrancy guard comes FIRST, before the already-there check. The other order has
         // a race: with a switch to production in flight, `current` still reads development, so a
         // second tap back to development would take the already-there path and report success —

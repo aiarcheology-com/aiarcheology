@@ -46,21 +46,16 @@ final class Settings: ObservableObject, Validatable {
 		static let readMapPositionFromPages = "readMapPositionFromPages"
 		static let tiledBorders = "tiledBorders"
 		/// Optional TelemetryDeck analytics. Both values default to false: a fresh install sends
-		/// no telemetry and presents a choice after the app's auth/subscription gates (AIA-0447).
+		/// no telemetry and presents a choice after onboarding (AIA-0447).
 		static let analyticsEnabled = "analyticsEnabled"
 		static let analyticsChoiceMade = "analyticsChoiceMade"
 		/// Which account the stored analytics choice belongs to (AIA-0437).
 		static let analyticsConsentAccountHash = "analyticsConsentAccountHash"
 		static let analyticsAccountEnabled = "analyticsAccountEnabled"
 		static let signInOfferShown = "signInOfferShown"
-		static let subscriptionObservedAnonymously = "subscriptionObservedAnonymously"
 		/// Which account has already had each once-per-account funnel event reported (AIA-0437).
 		/// Stored as the same SHA-256 as the consent hash, never a raw account id.
-		static let analyticsActivationReportedAccountHash = "analyticsActivationReportedAccountHash"
 		static let analyticsSignedInReportedAccountHash = "analyticsSignedInReportedAccountHash"
-		/// Whether the free window's expiry has already been reported to the funnel (AIA-0556).
-		/// Device-scoped, not account-scoped: the window belongs to the install.
-		static let analyticsFreeAccessExpiryReported = "analyticsFreeAccessExpiryReported"
 		/// Last-known remote values of every feature flag, mirrored for the next launch (AIA-0513).
 		static let remoteFlagLaunchValues = "remoteFlagLaunchValues"
 		/// A user's screenshot-reporting decision (AIA-0454). An absent value means the user has
@@ -283,51 +278,11 @@ final class Settings: ObservableObject, Validatable {
 		}
 	}
 
-	/// Whether the current entitlement was first seen with nobody signed in (AIA-0536).
-	///
-	/// Persisted because it decides attribution, and attribution must survive a relaunch: an
-	/// anonymous purchase followed by someone signing in would otherwise be reported as *their*
-	/// conversion on the next cold launch. Cleared when the entitlement lapses — the next one is a
-	/// fresh purchase whose provenance is decided when it arrives.
-	@Published public var subscriptionObservedAnonymously: Bool {
-		didSet {
-			defaults.set(subscriptionObservedAnonymously, forKey: UserDefaultsKeys.subscriptionObservedAnonymously)
-		}
-	}
-
-	/// Which account has already reported `subscription.activated` (AIA-0437).
-	///
-	/// Persisted because the event marks a **conversion**: without it, every launch of an already
-	/// subscribed user would report a fresh activation and the metric would silently become a
-	/// retention count. Keyed by account hash rather than a `Bool` so a second account on the same
-	/// device neither inherits the first one's suppression nor clears it.
-	@Published public var analyticsActivationReportedAccountHash: String? {
-		didSet {
-			Self.write(analyticsActivationReportedAccountHash, forKey: UserDefaultsKeys.analyticsActivationReportedAccountHash, to: defaults)
-		}
-	}
-
 	/// Which account has already reported `account.signed_in` (AIA-0437). Same contract: the event
 	/// is a funnel stage, not a launch counter, so it must survive relaunches.
 	@Published public var analyticsSignedInReportedAccountHash: String? {
 		didSet {
 			Self.write(analyticsSignedInReportedAccountHash, forKey: UserDefaultsKeys.analyticsSignedInReportedAccountHash, to: defaults)
-		}
-	}
-
-	/// Whether `free_access.window_expired` has already been reported *on this install* (AIA-0556).
-	/// Same contract as the two hashes above — a funnel stage, not a launch counter — but a plain
-	/// `Bool`, because nobody need be signed in when a window runs out.
-	///
-	/// **This is the narrower of two guards, not the whole story.** The window deliberately outlives
-	/// the install — the Keychain anchor is what makes delete-and-reinstall resume rather than
-	/// restart — so this marker alone would let one window report its own expiry twice, once either
-	/// side of a reinstall. The durable claim lives on the anchor itself
-	/// (``FreeAccessWindow/Record/expiryReported``); this one covers the consent-buffering case.
-	/// See ``AnalyticsState/reportFreeAccessWindowExpiredIfNeeded()``.
-	@Published public var analyticsFreeAccessExpiryReported: Bool {
-		didSet {
-			defaults.set(analyticsFreeAccessExpiryReported, forKey: UserDefaultsKeys.analyticsFreeAccessExpiryReported)
 		}
 	}
 
@@ -458,15 +413,6 @@ final class Settings: ObservableObject, Validatable {
 	/// defaults (AIA-0298).
 	private let defaults: UserDefaults
 
-	/// The store this instance actually resolved to, for the composition root alone (AIA-0556).
-	///
-	/// `FreeAccessAnchorService` keeps the fast half of the free-access anchor in `UserDefaults` and
-	/// must be handed the **same** store, not `.standard`. Under UI testing the two differ: this
-	/// type moves to the ephemeral suite above, so a service left on its own default would write the
-	/// anchor into a domain nothing else reads — and the fast and durable halves would disagree
-	/// without anything failing to say so.
-	var persistenceStore: UserDefaults { defaults }
-
 	private static let uiTestSuiteName = "com.aiarcheology.uitests"
 
 	init() {
@@ -519,8 +465,6 @@ final class Settings: ObservableObject, Validatable {
 			UserDefaultsKeys.analyticsChoiceMade: false,
 			UserDefaultsKeys.analyticsAccountEnabled: false,
 			UserDefaultsKeys.signInOfferShown: false,
-			UserDefaultsKeys.subscriptionObservedAnonymously: false,
-			UserDefaultsKeys.analyticsFreeAccessExpiryReported: false,
 			UserDefaultsKeys.ratingPromptEventCount: 0,
 			// On by default (AIA-0602): a support report is worth little if the log only starts
 			// when the user thinks to turn logging on.
@@ -549,11 +493,8 @@ final class Settings: ObservableObject, Validatable {
 		self.analyticsChoiceMade = defaults.bool(forKey: UserDefaultsKeys.analyticsChoiceMade)
 		self.analyticsAccountEnabled = defaults.bool(forKey: UserDefaultsKeys.analyticsAccountEnabled)
 		self.signInOfferShown = defaults.bool(forKey: UserDefaultsKeys.signInOfferShown)
-		self.subscriptionObservedAnonymously = defaults.bool(forKey: UserDefaultsKeys.subscriptionObservedAnonymously)
 		self.analyticsConsentAccountHash = defaults.string(forKey: UserDefaultsKeys.analyticsConsentAccountHash)
-		self.analyticsActivationReportedAccountHash = defaults.string(forKey: UserDefaultsKeys.analyticsActivationReportedAccountHash)
 		self.analyticsSignedInReportedAccountHash = defaults.string(forKey: UserDefaultsKeys.analyticsSignedInReportedAccountHash)
-		self.analyticsFreeAccessExpiryReported = defaults.bool(forKey: UserDefaultsKeys.analyticsFreeAccessExpiryReported)
 		self.remoteFlagLaunchValues = defaults.dictionary(forKey: UserDefaultsKeys.remoteFlagLaunchValues) as? [String: Bool] ?? [:]
 		self.ratingPromptEventCount = defaults.integer(forKey: UserDefaultsKeys.ratingPromptEventCount)
 		self.detailedLoggingEnabled = defaults.bool(forKey: UserDefaultsKeys.detailedLogging)
@@ -635,7 +576,6 @@ final class Settings: ObservableObject, Validatable {
 		analyticsChoiceMade = false
 		analyticsAccountEnabled = false
 		analyticsConsentAccountHash = nil
-		analyticsActivationReportedAccountHash = nil
 		analyticsSignedInReportedAccountHash = nil
 		screenshotDetectionEnabled = nil
 		// Back to on, its shipped default (AIA-0602). Restoring defaults means restoring this one
@@ -644,28 +584,7 @@ final class Settings: ObservableObject, Validatable {
 		// Count only: `ratingPromptLastRequestDate` deliberately survives a reset (AIA-0117) so
 		// "Restore Defaults" cannot be used — deliberately or accidentally — to re-trigger the
 		// review prompt. Anti-nag memory is not a user preference.
-		//
-		// `signInOfferShown` and `subscriptionObservedAnonymously` survive for the same reason
-		// (AIA-0536), and neither is listed above. The first is anti-nag memory exactly like the
-		// rating prompt. The second is *provenance*: it records that the active entitlement was
-		// bought with nobody signed in. Clearing it would let Restore Defaults hand an anonymous
-		// purchase to whoever signs in next, which is the misattribution the marker exists to
-		// prevent — a reset must not be a way to launder it.
-		//
-		// `analyticsFreeAccessExpiryReported` survives for a third variant of the same reason
-		// (AIA-0556). The two account-scoped funnel hashes *are* cleared above, because a reset also
-		// clears the consent they are paired with and the question is asked afresh. This one is
-		// paired with the anchor instead — and the anchor deliberately survives, immediately below.
-		// Clearing the marker while leaving the window expired would report one expiry again on the
-		// very next launch, for every user who ever taps Restore Defaults.
-		//
-		// The free-access anchor (AIA-0556) survives too. Its key belongs to
-		// `FreeAccessAnchorService`, not to this type, precisely because it is a fact about the
-		// install rather than a preference the user chose: when the 14-day window started. Clearing
-		// it would make "Restore Defaults" a repeatable way for a walled user to earn another 14
-		// days. The Keychain mirror would in fact resume the window even if this copy were dropped,
-		// but only when the durable read succeeds — and a reset that leans on a fallback to stay
-		// correct is one refactor away from being a farm.
+		// The one-time sign-in offer also survives a preference reset.
 		ratingPromptEventCount = 0
 
 		defaults.removeObject(forKey: UserDefaultsKeys.lastPage)
@@ -691,7 +610,6 @@ final class Settings: ObservableObject, Validatable {
 		defaults.set(ratingPromptEventCount, forKey: UserDefaultsKeys.ratingPromptEventCount)
 		defaults.set(detailedLoggingEnabled, forKey: UserDefaultsKeys.detailedLogging)
 		defaults.removeObject(forKey: UserDefaultsKeys.analyticsConsentAccountHash)
-		defaults.removeObject(forKey: UserDefaultsKeys.analyticsActivationReportedAccountHash)
 		defaults.removeObject(forKey: UserDefaultsKeys.analyticsSignedInReportedAccountHash)
 		defaults.removeObject(forKey: UserDefaultsKeys.screenshotDetectionEnabled)
 		defaults.removeObject(forKey: UserDefaultsKeys.legacySupportPromptShown)

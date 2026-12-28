@@ -5,22 +5,45 @@
 
 import XCTest
 
-/// The optional analytics choice sits behind the paywall (AIA-0447), and since the paywall-first
-/// cut-over that is the *only* thing in front of it (AIA-0536). These tests also prove a UI-test app
-/// process can render the flow without ever initializing TelemetryDeck.
+/// Analytics is optional for both anonymous and signed-in users.
 final class AnalyticsChoiceUITests: UITestCase {
+	func testOfflineFirstRunIntroducesTourBeforeConsent() {
+		launch(
+			LaunchConfig(
+				startOnboardingTour: true,
+				featureFlagOverrides: ["isAnalyticsEnabled": true, "isCrossDeviceAnalyticsIdentityEnabled": false],
+				analyticsScenario: .prompt
+			),
+			mockAuthGate: "offline"
+		)
 
-	/// **Inverted by AIA-0536.** Consent used to require an account: the prompt demanded one and a
-	/// signed-out user met the sign-in screen instead. Entitled anonymous users exist now, and the
-	/// question — "may we attribute your usage" — is one they can answer, so they are asked.
-	func testChoiceIsAskedOfAnEntitledAnonymousUser() {
+		let welcome = element(AID.welcomeContinue)
+		XCTAssertTrue(waitForHittable(welcome, timeout: 15))
+		XCTAssertTrue(element(AID.welcomeIntroBody).exists)
+		XCTAssertFalse(element(AID.cpu).isHittable)
+		XCTAssertFalse(element(AID.cpTourStep).exists)
+		XCTAssertFalse(element(AID.analyticsChoiceNotNow).exists)
+		welcome.tap()
+
+		let skip = element(AID.tourSkip)
+		XCTAssertTrue(waitForHittable(skip, timeout: 15))
+		XCTAssertFalse(element(AID.welcomeContent).exists)
+		XCTAssertFalse(element(AID.analyticsChoiceNotNow).exists)
+		skip.tap()
+
+		let decline = element(AID.analyticsChoiceNotNow)
+		XCTAssertTrue(waitForHittable(decline, timeout: 15))
+		decline.tap()
+		XCTAssertTrue(waitForHittable(element(AID.cpu)))
+	}
+
+	func testChoiceIsAskedOfAnAnonymousUser() {
 		launch(
 			LaunchConfig(
 				featureFlagOverrides: ["isAnalyticsEnabled": true],
 				analyticsScenario: .prompt
 			),
-			mockAuthGate: "signedOut",
-			mockSubscription: "subscribed"
+			mockAuthGate: "signedOut"
 		)
 
 		assertExists(AID.analyticsChoiceNotNow, true)
@@ -28,30 +51,13 @@ final class AnalyticsChoiceUITests: UITestCase {
 		assertExists(AID.authSignIn, false)
 	}
 
-	func testChoiceIsGatedBehindPaywall() {
-		// Signed in but not subscribed → the paywall is the root; the choice stays hidden behind it.
+	func testSignedInUserCanChooseAnalytics() {
 		launch(
 			LaunchConfig(
 				featureFlagOverrides: ["isAnalyticsEnabled": true],
 				analyticsScenario: .prompt
 			),
-			mockAuthGate: "ready",
-			mockSubscription: "notSubscribed"
-		)
-
-		assertExists(AID.paywallSignOut, true)   // paywall-as-root proof (see SubscriptionGateUITests)
-		assertExists(AID.analyticsChoiceNotNow, false)
-	}
-
-	func testChoiceAppearsAfterThePaywall() {
-		// Entitled → the choice surfaces. Signing in is no longer part of reaching it.
-		launch(
-			LaunchConfig(
-				featureFlagOverrides: ["isAnalyticsEnabled": true],
-				analyticsScenario: .prompt
-			),
-			mockAuthGate: "ready",
-			mockSubscription: "subscribed"
+			mockAuthGate: "ready"
 		)
 
 		assertExists(AID.analyticsChoiceNotNow, true)
@@ -120,9 +126,6 @@ final class AnalyticsChoiceUITests: UITestCase {
 		let back = resetBar.buttons["Settings"]
 		XCTAssertTrue(back.waitForExistence(timeout: 5), "Reset screen has no back button")
 		back.tap()
-		// `.firstMatch`, not a subscript: under UI testing `.testability` mirrors the identifier into
-		// the accessibility label too, so a plain lookup matches the same control twice and the tap
-		// fails as ambiguous rather than as missing (same trap as `SubscriptionGateUITests`).
 		let dismiss = app.buttons.matching(identifier: AID.settingsDismiss).firstMatch
 		XCTAssertTrue(dismiss.waitForExistence(timeout: 5), "Settings root did not come back")
 		dismiss.tap()
@@ -156,7 +159,6 @@ final class AnalyticsChoiceUITests: UITestCase {
 				analyticsScenario: .prompt
 			),
 			mockAuthGate: "ready",
-			mockSubscription: "subscribed",
 			mockAccountID: "user_2aaaaaaaaaaaaaaaaaaaaaaaaa"
 		)
 

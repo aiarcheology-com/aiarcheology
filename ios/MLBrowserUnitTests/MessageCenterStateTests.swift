@@ -77,8 +77,7 @@ final class MessageCenterStateTests: XCTestCase {
 	}
 
 	func testReevaluate_perSurfaceSplit() {
-		let sut = makeSUT(json: payload(msg(id: "m1", surfaces: ["paywall", "inApp"])))
-		XCTAssertEqual(sut.nextMessage(for: .paywall)?.id, "m1")
+		let sut = makeSUT(json: payload(msg(id: "m1", surfaces: ["inApp"])))
 		XCTAssertEqual(sut.nextMessage(for: .inApp)?.id, "m1")
 		XCTAssertNil(sut.nextMessage(for: .login))
 	}
@@ -86,20 +85,18 @@ final class MessageCenterStateTests: XCTestCase {
 	func testReevaluate_login_neverShowsInteractive_evenWhenSignedIn() {
 		identity.isSignedIn = true
 		let sut = makeSUT(json: payload(msg(id: "m1", surfaces: ["login"], buttons: true)))
-		XCTAssertNil(sut.nextMessage(for: .login), "login is pre-auth, display-only")
+		XCTAssertNil(sut.nextMessage(for: .login), "login no longer has a banner")
 	}
 
 	func testReevaluate_signedOut_excludesInteractiveEverywhere() {
-		let json = payload(msg(id: "m1", surfaces: ["paywall", "inApp"], buttons: true))
+		let json = payload(msg(id: "m1", surfaces: ["inApp"], buttons: true))
 
 		identity.isSignedIn = false
 		let signedOut = makeSUT(json: json)
-		XCTAssertNil(signedOut.nextMessage(for: .paywall))
 		XCTAssertNil(signedOut.nextMessage(for: .inApp))
 
 		identity.isSignedIn = true
 		let signedIn = makeSUT(json: json)
-		XCTAssertEqual(signedIn.nextMessage(for: .paywall)?.id, "m1")
 		XCTAssertEqual(signedIn.nextMessage(for: .inApp)?.id, "m1")
 	}
 
@@ -353,20 +350,18 @@ final class MessageCenterStateTests: XCTestCase {
 		XCTAssertEqual(sut.nextMessage(for: .inApp)?.id, "m1")
 	}
 
-	/// A presented message that does not target the newly mounted surface is evicted (not marked
-	/// seen), so a login-only banner cannot ride through sign-in onto the app (P4 review).
+	/// Eviction must leave the message unread when its banner is shown again.
 	func testReconcilePresented_clearsMessageNotTargetingTheNewSurface() {
-		let sut = makeSUT(json: payload(msg(id: "login-only", surfaces: ["login"])))
-		sut.presentNextIfNeeded(for: .login)
-		XCTAssertEqual(sut.presented?.id, "login-only")
+		let sut = makeSUT(json: payload(msg(id: "banner", surfaces: ["inApp"])))
+		sut.presentNextIfNeeded(for: .inApp)
+		XCTAssertEqual(sut.presented?.id, "banner")
 
-		sut.reconcilePresented(for: .inApp)
-		XCTAssertNil(sut.presented, "login-only content must not survive onto inApp")
-		XCTAssertFalse(sut.seenMessageIDs().contains("login-only"), "eviction is not a dismissal")
+		sut.reconcilePresented(for: .settings)
+		XCTAssertNil(sut.presented)
+		XCTAssertFalse(sut.seenMessageIDs().contains("banner"))
 
-		sut.reconcilePresented(for: .login)
-		sut.presentNextIfNeeded(for: .login)
-		XCTAssertEqual(sut.presented?.id, "login-only", "it returns when its own surface mounts")
+		sut.presentNextIfNeeded(for: .inApp)
+		XCTAssertEqual(sut.presented?.id, "banner")
 	}
 
 	// MARK: - Boundary timer scheduling decision
@@ -401,6 +396,16 @@ final class MessageCenterStateTests: XCTestCase {
 		)
 		let sut = makeSUT(json: json)
 		XCTAssertEqual(sut.notifiableMessages().map(\.id), ["bothInlineAndAlert"])
+	}
+
+	func testNotifiable_legacyLoginRequiresAnInAppTarget() {
+		let sut = makeSUT(json: payload(
+			msg(id: "legacy", surfaces: ["login"], notify: true),
+			msg(id: "mixed", surfaces: ["login", "inApp"], notify: true)
+		))
+		XCTAssertNil(sut.nextMessage(for: .login))
+		XCTAssertEqual(sut.notifiableMessages().map(\.id), ["mixed"])
+		XCTAssertEqual(sut.nextMessage(for: .inApp)?.id, "mixed")
 	}
 
 	func testNotifiable_requiresTheNotifyFlag() {

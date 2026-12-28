@@ -48,8 +48,7 @@ final class AppState: ObservableObject {
 	/// Interactive onboarding spotlight tour (AIA-0333). Dependency-free app-chrome state kept on
 	/// the shell (not a feature internal). Kept alongside `chromeState` (AIA-0391); a further merge
 	/// of the two chrome-level states is out of scope here.
-	// `lazy` so it can reference the stored `analytics` — this is the tour's only construction site
-	// in the app, and it feeds the onboarding half of the free-access funnel (AIA-0567).
+	// The tour uses the shared analytics state to report first-run outcomes.
 	lazy var tour = TourState(analytics: analytics)
 
 	/// The finding a shared universal link asked us to open, buffered until a surface can show it
@@ -73,14 +72,7 @@ final class AppState: ObservableObject {
 	let browser: BrowserSession
 	let account: AccountSession
 
-	/// The app-managed free-access window that precedes the paywall (AIA-0556). Injected once and
-	/// observed directly by the root gate — like `featureFlags`, a nested `ObservableObject` does
-	/// not republish through `AppState`.
-	let freeAccess: FreeAccessState
-
-	/// Remote feature flags (AIA-0350). Views read `featureFlags.snapshot` for flags that
-	/// apply live; `isPaymentsEnabled` is captured at launch inside `AccountSession` instead
-	/// and must not be read from here for gating the app root.
+	/// Views observe the snapshot directly for flags that apply live.
 	let featureFlags: FeatureFlagsState
 	/// Optional analytics choice and transport. Kept separate from `Settings` so views can
 	/// trigger the state transition that initializes/terminates the SDK.
@@ -105,7 +97,6 @@ final class AppState: ObservableObject {
 	var browserState: BrowserState { browser.browserState }
 	var visitTrail: VisitTrailRecorder { browser.visitTrail }
 	var authState: AuthState { account.authState }
-	var subscriptionState: SubscriptionState { account.subscriptionState }
 
 	init(
 		dataController: DataController,
@@ -122,7 +113,6 @@ final class AppState: ObservableObject {
 		detection: DetectionSession,
 		browser: BrowserSession,
 		account: AccountSession,
-		freeAccess: FreeAccessState,
 		featureFlags: FeatureFlagsState,
 		analytics: AnalyticsState,
 		reviewPrompt: ReviewPromptCoordinator,
@@ -143,7 +133,6 @@ final class AppState: ObservableObject {
 		self.detection = detection
 		self.browser = browser
 		self.account = account
-		self.freeAccess = freeAccess
 		self.featureFlags = featureFlags
 		self.analytics = analytics
 		self.reviewPrompt = reviewPrompt
@@ -172,14 +161,7 @@ final class AppState: ObservableObject {
 		// 2b. First-launch onboarding tour (AIA-0333). Decided here — before `isReady` flips
 		// and the UI appears — so the onboarding demo page is staged deterministically ahead of
 		// WebScreen's initial load (no race).
-		//
-		// The decision no longer *starts* it (AIA-0567). The tour runs after the day-0 Welcome
-		// screen now, so this arms it and `SubscriptionGateView` starts it once nothing is owed the
-		// screen ahead of it. Arming has to happen here rather than from a view: it must be true on
-		// the gate's very first frame, both because the gate's `onChange(initial: true)` handlers
-		// are what start the tour — nothing would re-fire them later — and because
-		// `AnalyticsChoiceGate` reads `isPendingOrRunning` to know whether to hold the consent
-		// question back.
+		// An armed tour defers consent before the first frame, including during Welcome.
 		//
 		// UI tests arm through the same call, gated on their explicit launch flag rather than the
 		// first-launch migration, so the suite exercises the shipping start path instead of one of
@@ -193,33 +175,9 @@ final class AppState: ObservableObject {
 		// 3. Start recording the browsing trail (lazy — must be touched to subscribe)
 		_ = visitTrail
 
-		// 3b. Install the StoreKit transaction listener and drain pending/unfinished
-		// transactions (Ask-to-Buy, interrupted) at launch, BEFORE any purchase UI
-		// can appear, then publish the initial entitlement (AIA-0343).
-		// The flag is read from the launch-time snapshot captured in `AccountSession`, so a
-		// later remote flip cannot start StoreKit mid-session (AIA-0350).
-		if subscriptionState.isPaymentsSurfaceEnabled {
-			await subscriptionState.start()
+		if !AppEnvironment.isRunningUITests {
+			tour.adoptLegacyIntroductionIfNeeded()
 		}
-
-		// 3c. Settle the app-managed free-access window (AIA-0556). Deliberately *after* the
-		// entitlement above is published and *before* `isReady`, so the root gate's first frame
-		// already has a real answer instead of the paywall flash a "not reconciled yet" reads as.
-		// Ordering after StoreKit is what lets it refuse to grant a window to someone who already
-		// pays; it costs nothing extra, because it reads only the two local anchor stores.
-		//
-		// The payments flag is passed for a separate refusal: with payments off, `start` above is
-		// skipped so `isSubscribed` is false for everyone, and granting on that would run every
-		// install's 14 days down behind a gate that is not even showing.
-		freeAccess.start(
-			isEntitled: subscriptionState.isSubscribed,
-			isPaymentsSurfaceEnabled: subscriptionState.isPaymentsSurfaceEnabled
-		)
-
-		// 3d. A priced Welcome met before 1.0.9 counts as this onboarding's introduction (AIA-1036).
-		// Must follow `freeAccess.start` — before it the window is unreconciled and reads as never
-		// shown — and precede `isReady`, so the gate's first frame never sees the stale "owed".
-		tour.adoptEarlierWelcomeReceipt(dayZeroWelcomeShown: freeAccess.hasShownDay0Welcome)
 
 		// 4. Signal ready
 		isReady = true

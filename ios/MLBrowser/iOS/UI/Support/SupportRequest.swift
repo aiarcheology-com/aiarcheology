@@ -54,7 +54,7 @@ struct SupportRequest {
 	let category: SupportCategory
 
 	/// The web address involved in the problem, when there is one — the page being browsed or the
-	/// failing download. `nil` for requests with no web context (a billing question, say), and then
+	/// failing download. `nil` for requests with no web context (an account question, for example), and then
 	/// the section is omitted entirely rather than rendered empty.
 	let contextURL: String?
 
