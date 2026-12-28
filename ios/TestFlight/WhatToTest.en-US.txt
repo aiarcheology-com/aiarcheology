@@ -1,9 +1,7 @@
-Build: 1.0.13 — Free access and onboarding
+Build: 1.0.14 — Model downloads
 
-• On a fresh install, start offline. Continue from Welcome and skip the tour. If prompted, decline analytics. Check that you can open the browser and Settings without an account. Reconnect and confirm analytics stays off after relaunch.
-• Quit during the tour and reopen the app. The unfinished tour should resume without repeating Welcome. Complete or skip the tour and verify it stays dismissed after relaunch.
-• Update an existing installation with saved findings. If possible, include a device that previously used a trial or subscription. Check that your findings and images still open, even offline, and that Settings and Support contain no purchase controls.
-• Export test findings from Settings before removing any. Verify the archive and confirm export alone leaves the originals in place.
-• With a test account and a non-sensitive test image, check backup, sign out, and sign in again. Confirm the correct account and backup status appear.
+• On an iPhone or iPad, download an ONNX model from the catalog. If possible, choose one stored in a subfolder such as onnx/model.onnx. Open Downloads and check that the completed file is available for import.
+• Start another model download and cancel it near the end. Confirm it stays cancelled and the first model is still available. Retry the cancelled download and let it finish.
+• Download a Core ML package (.mlpackage) and check that it still imports. Reopen the app and confirm that the imported model is available.
 
-Please report device, OS version and steps. Keep private pages, images and account details out of reports.
+If a download fails, include the public model name, device, OS version and the step where it failed. Keep private links, images and account details out of reports.
