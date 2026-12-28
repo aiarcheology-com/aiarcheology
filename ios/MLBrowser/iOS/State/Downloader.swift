@@ -840,17 +840,15 @@ final public class Downloader: NSObject, ObservableObject {
 		activeDownload.task = Task { [weak self, packageDownloader] in
 			guard let self else { return }
 			do {
-				let packageURL = try await packageDownloader.download(files: manifest.files) { [weak self, progressRelay] progress in
+				let staged = try await packageDownloader.download(files: manifest.files) { [weak self, progressRelay] progress in
 					progressRelay.enqueue { [weak self] in
 						self?.updatePackageDownloadProgress(progress, itemId: entityId)
 					}
 				}
 				await progressRelay.flush()
-				guard Task.isCancelled == false else {
-					removePackageStagingDirectory(for: packageURL, manifest: manifest)
-					return
+				await packageDownloader.consumeIfNotCancelled(staged) { url in
+					self.handlePackageDownloadCompletion(itemId: entityId, result: .success(url))
 				}
-				self.handlePackageDownloadCompletion(itemId: entityId, result: .success(packageURL))
 			} catch {
 				await progressRelay.flush()
 				guard Task.isCancelled == false else { return }
@@ -895,10 +893,7 @@ final public class Downloader: NSObject, ObservableObject {
 		switch result {
 		case .success(let packageURL):
 			do {
-				let stagingDirectory = packageStagingDirectory(for: packageURL, manifest: packageManifest(for: item))
-					?? packageURL.deletingLastPathComponent()
 				let targetURL = try FileManager.moveModelToDocuments(from: packageURL, configurationId: itemId)
-				try? FileManager.default.removeItem(at: stagingDirectory)
 				item.file_ = try targetURL.relativePath(from: DownloadItem.rootDirectory)
 				activeDownload.totalBytesExpected = Self.completedExpectedBytes(
 					written: activeDownload.totalBytesWritten,
@@ -937,24 +932,6 @@ final public class Downloader: NSObject, ObservableObject {
 		case .network, .invalidResponse, .decoding, .invalidFilePath:
 			return L10n.Catalog.Download.error
 		}
-	}
-
-	private func packageStagingDirectory(for packageURL: URL, manifest: PackageDownloadManifest?) -> URL? {
-		guard let relativePath = manifest?.files.first?.relativePath else { return nil }
-		let components = relativePath.split(separator: "/", omittingEmptySubsequences: false)
-		guard let packageIndex = components.firstIndex(where: { $0.lowercased().hasSuffix(".mlpackage") }) else {
-			return nil
-		}
-
-		return (0...packageIndex).reduce(packageURL) { directory, _ in
-			directory.deletingLastPathComponent()
-		}
-	}
-
-	private func removePackageStagingDirectory(for packageURL: URL, manifest: PackageDownloadManifest) {
-		let stagingDirectory = packageStagingDirectory(for: packageURL, manifest: manifest)
-			?? packageURL.deletingLastPathComponent()
-		try? FileManager.default.removeItem(at: stagingDirectory)
 	}
     
     // MARK: URLSession delegate forwarding endpoints (called by the proxy)
