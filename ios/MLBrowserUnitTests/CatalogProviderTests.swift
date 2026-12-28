@@ -362,7 +362,7 @@ final class CatalogProviderTests: XCTestCase {
 		let downloader = CatalogPackageDownloader(session: makeSession())
 		let progress = ProgressRecorder()
 		let staged = try await downloader.download(files: files, reportProgress: progress.append)
-		defer { staged.removeStagingDirectory() }
+		addTeardownBlock { await downloader.removeStagingDirectory(for: staged) }
 		let package = staged.url
 		XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Manifest.json")), Data("manifest".utf8))
 		XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Data/model.bin")), Data("weights".utf8))
@@ -447,7 +447,7 @@ final class CatalogProviderTests: XCTestCase {
 		)
 		let progress = ProgressRecorder()
 		let staged = try await downloader.download(files: files, reportProgress: progress.append)
-		defer { staged.removeStagingDirectory() }
+		addTeardownBlock { await downloader.removeStagingDirectory(for: staged) }
 		XCTAssertEqual(progress.values.first?.downloadedBytes, 0)
 		XCTAssertEqual(progress.values.last?.downloadedBytes, 16)
 		XCTAssertEqual(progress.values.last?.expectedBytes, 16)
@@ -579,7 +579,7 @@ final class CatalogProviderTests: XCTestCase {
 		)
 
 		let staged = try await downloader.download(files: files) { _ in }
-		defer { staged.removeStagingDirectory() }
+		addTeardownBlock { await downloader.removeStagingDirectory(for: staged) }
 		let package = staged.url
 
 		XCTAssertEqual(package.lastPathComponent, "yolo11l-int8.mlpackage")
@@ -605,7 +605,7 @@ final class CatalogProviderTests: XCTestCase {
 		)
 
 		let staged = try await downloader.download(files: files) { _ in }
-		defer { staged.removeStagingDirectory() }
+		addTeardownBlock { await downloader.removeStagingDirectory(for: staged) }
 		let artifact = staged.url
 
 		XCTAssertEqual(artifact.lastPathComponent, "model.onnx")
@@ -628,8 +628,12 @@ final class CatalogProviderTests: XCTestCase {
 		let cancelledRoot = pending.url.deletingLastPathComponent().deletingLastPathComponent()
 		let saved = temporary.appendingPathComponent("saved.onnx")
 
-		try completed.consumeIfNotCancelled { url in
-			try FileManager.default.moveItem(at: url, to: saved)
+		await downloader.consumeIfNotCancelled(completed) { url in
+			do {
+				try FileManager.default.moveItem(at: url, to: saved)
+			} catch {
+				XCTFail("Could not move staged file: \(error)")
+			}
 		}
 		XCTAssertFalse(FileManager.default.fileExists(atPath: completedRoot.path))
 		XCTAssertEqual(try Data(contentsOf: pending.url), Data("graph".utf8))
@@ -637,7 +641,7 @@ final class CatalogProviderTests: XCTestCase {
 		// Both tasks use the main actor, so cancellation precedes the handoff without a timing race.
 		let handoff = Task { @MainActor in
 			XCTAssertTrue(Task.isCancelled)
-			pending.consumeIfNotCancelled { _ in
+			await downloader.consumeIfNotCancelled(pending) { _ in
 				XCTFail("A cancelled download must not be installed")
 			}
 		}
@@ -1191,7 +1195,7 @@ private extension CatalogProviderTests {
 /// site because `CatalogPackageDownloader` is an actor: `FileManager` is not `Sendable`, so passing
 /// one in sends it into the actor's isolation region, which the compiler rejects while this
 /// `@MainActor` test still holds a reference of its own. Inline, the value is used nowhere else.
-private final class PrivateTemporaryDirectoryFileManager: FileManager, @unchecked Sendable {
+final class PrivateTemporaryDirectoryFileManager: FileManager, @unchecked Sendable {
 	private let injectedTemporaryDirectory: URL
 
 	init(temporaryDirectory: URL) {

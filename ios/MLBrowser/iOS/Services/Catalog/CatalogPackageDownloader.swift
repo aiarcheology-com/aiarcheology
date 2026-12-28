@@ -322,17 +322,19 @@ actor CatalogPackageDownloader {
 	struct StagedArtifact: Sendable {
 		let url: URL
 		fileprivate let stagingRoot: URL
+	}
 
-		/// After progress has drained, cancellation skips the handoff but still releases the staging root.
-		func consumeIfNotCancelled(_ consume: (URL) throws -> Void) rethrows {
-			defer { removeStagingDirectory() }
-			guard Task.isCancelled == false else { return }
-			try consume(url)
+	/// Keep the cancellation check and handoff synchronous, then await cleanup off the main actor.
+	@MainActor
+	func consumeIfNotCancelled(_ artifact: StagedArtifact, _ consume: (URL) -> Void) async {
+		if Task.isCancelled == false {
+			consume(artifact.url)
 		}
+		await removeStagingDirectory(for: artifact)
+	}
 
-		func removeStagingDirectory() {
-			try? FileManager.default.removeItem(at: stagingRoot)
-		}
+	func removeStagingDirectory(for artifact: StagedArtifact) {
+		try? fileManager.removeItem(at: artifact.stagingRoot)
 	}
 
 	func download(

@@ -846,7 +846,7 @@ final public class Downloader: NSObject, ObservableObject {
 					}
 				}
 				await progressRelay.flush()
-				staged.consumeIfNotCancelled { url in
+				await packageDownloader.consumeIfNotCancelled(staged) { url in
 					self.handlePackageDownloadCompletion(itemId: entityId, result: .success(url))
 				}
 			} catch {

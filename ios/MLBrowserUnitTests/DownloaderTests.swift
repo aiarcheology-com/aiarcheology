@@ -626,14 +626,28 @@ final class DownloaderTests: XCTestCase {
 		// A standalone .onnx routes through the package-download path and must (a) pass validation
 		// (previously rejected) and (b) stage with its `.onnx` extension intact, so the import flow's
 		// converter branch fires and converts it to Core ML on-device (AIA-0497 S5).
-		PackageDownloadURLProtocol.responseHandler = { _ in Data("onnx-graph-bytes".utf8) }
+		try await checkONNXHandoff(cancel: false)
+	}
+
+	func testCatalogDownload_cancellationAtFinalProgressRemovesStagingWithoutInstalling() async throws {
+		try await checkONNXHandoff(cancel: true)
+	}
+
+	private func checkONNXHandoff(cancel: Bool) async throws {
+		let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+		defer { try? FileManager.default.removeItem(at: temporary) }
+		let bytes = Data("onnx-graph-bytes".utf8)
+		PackageDownloadURLProtocol.responseHandler = { _ in bytes }
 		let configuration = URLSessionConfiguration.ephemeral
 		configuration.protocolClasses = [PackageDownloadURLProtocol.self]
-		let packageDownloader = CatalogPackageDownloader(session: URLSession(configuration: configuration))
+		let packageDownloader = CatalogPackageDownloader(
+			session: URLSession(configuration: configuration),
+			fileManager: PrivateTemporaryDirectoryFileManager(temporaryDirectory: temporary)
+		)
 		downloader = Downloader(dataController: dataController, packageDownloader: packageDownloader)
 
 		let onnxFile = CatalogFile(
-			relativePath: "squeezenet1.0-12.onnx",
+			relativePath: "onnx/squeezenet1.0-12.onnx",
 			resolveURL: URL(string: "https://catalog.test/squeezenet1.0-12.onnx") ?? URL(fileURLWithPath: "/"),
 			sizeBytes: 16
 		)
@@ -645,13 +659,27 @@ final class DownloaderTests: XCTestCase {
 		}
 
 		downloader.downloadTapped(item)
-		for _ in 0..<50 where item.state != .complete {
-			try await Task.sleep(for: .milliseconds(20))
+		let active = try XCTUnwrap(downloader.activePackageDownloads[item.entityId])
+		let task = try XCTUnwrap(active.task)
+		if cancel {
+			active.$completedFileCount
+				.first { $0 == 1 }
+				.sink { [weak self] _ in self?.downloader.cancelTapped(item) }
+				.store(in: &cancellables)
 		}
+		await task.value
 
-		let staged = try XCTUnwrap(item.file)
-		XCTAssertEqual(item.state, .complete)
-		XCTAssertEqual(staged.pathExtension.lowercased(), "onnx")
+		let packages = temporary.appendingPathComponent("CatalogPackages", isDirectory: true)
+		XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: packages.path).isEmpty)
+		if cancel {
+			XCTAssertEqual(item.state, .cancelled)
+			XCTAssertNil(item.file)
+		} else {
+			let installed = try XCTUnwrap(item.file)
+			XCTAssertEqual(item.state, .complete)
+			XCTAssertEqual(installed.pathExtension.lowercased(), "onnx")
+			XCTAssertEqual(try Data(contentsOf: installed), bytes)
+		}
 	}
 
 	func testCatalogDownloadItem_reusesTheExistingArtifactJob() throws {
